@@ -75,7 +75,7 @@ partial class Desk {
      if(OnUi(()=>{
       if(exit||listener!=server)return false;
       if(mem.Items.Any(e=>e.EntryId==key))return true;
-      var receipt=new Entry{EntryId=key,Name="文字",Body=body,Device=peer.Name,When=DateTime.Now,In=true,Ok=true,Size=length};
+      var receipt=new Entry{EntryId=key,Name="文字",Body=body,Device=peer.Name,DeviceId=peer.ID,When=DateTime.Now,In=true,Ok=true,Size=length};
       return Record(receipt);
      }))stream.Write(id,0,id.Length);
     }
@@ -89,8 +89,11 @@ partial class Desk {
  void RecordSent(Item item,Peer peer,string error){
   // Only a Windows direct-message acknowledgement confirms a chat delivery.
   string body=error==null&&WindowsPeer(peer)&&item.Bytes!=null?strictUtf8.GetString(item.Bytes):null;
-  Record(new Entry{Name=item.Name,File=item.TempDir==null?item.File:null,Device=peer.Name,Size=item.Size,
-   In=false,Ok=error==null,When=DateTime.Now,Message=error,Body=body});
+  var entry=new Entry{Name=item.Name,File=item.TempDir==null?item.File:null,Device=peer.Name,DeviceId=peer.ID,
+   Folder=item.Folder,Size=item.Size,In=false,Ok=error==null,When=DateTime.Now,Message=error,Body=body};
+  if(entry.Ok&&item.TempDir!=null&&item.Thumbnail!=null)
+   previews[entry]=new Preview{Image=item.Thumbnail as System.Windows.Media.Imaging.BitmapSource,RequestedWidth=972};
+  Record(entry);
  }
  string SendText(Item it,Peer peer){
   if(!WindowsPeer(peer)){

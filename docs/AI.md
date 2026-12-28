@@ -22,7 +22,7 @@
 | 工具 | 参数 | 返回内容 |
 |---|---|---|
 | devices | 无 | 设备 id、名称、系统、online 和 canSend。发送前要求 canSend 为 true |
-| inbox | 可选 offset，默认 0 | 每页最多 40 条，files 中 type 为 text 或 file，附收件 id 和时间 |
+| inbox | 可选 offset，默认 0 | 每页最多 40 条，files 中 type 为 text 或 file，附收件 id、时间、发送设备 device 和设备标识 deviceId。来源未知时设备字段可能为空 |
 | read_received | id，可选 raw 和 offset | 文本、图片预览或 PDF 首页。raw 为 true 时每次读取最多 65536 字节并返回 Base64 |
 | send | device 取 devices 的 id，提供 text、path 或同时提供二者 | 后台发送，返回 job。文件夹压成 ZIP |
 | job | id 取 send 返回的 job | 当前状态和说明。仅 sent 表示发送完成，并不代表接收者已经打开文件 |

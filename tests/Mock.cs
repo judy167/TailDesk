@@ -22,7 +22,7 @@ class Mock {
     var target=Path.GetFullPath("rx-inbox/示例资料.zip");
     if(File.Exists(target))File.Delete(target);
     File.Copy("wire.zip",target);
-    Console.WriteLine("{\n  \"IncomingFiles\":[{\"Name\":\"示例资料.zip\",\"Started\":\"event2\",\"Received\":"+new FileInfo(target).Length+",\"Done\":true}]\n}");
+    Console.WriteLine("{\n  \"IncomingFiles\":[{\"Name\":\"示例资料.zip\",\"PartialPath\":\"示例资料.zip.p1.partial\",\"Started\":\"event2\",\"Received\":"+new FileInfo(target).Length+",\"Done\":true}]\n}");
     Thread.Sleep(15000);return 0;
    }
    Console.WriteLine("{\n  \"IncomingFiles\":[{\"Name\":\"样例.txt\",\"Started\":\"event1\",\"Received\":8,\"Done\":true}]\n}");

@@ -80,7 +80,7 @@ partial class Desk {
   if(req==null)throw new ArgumentException("缺少请求");
   switch(req.name){
    case "devices":return OnUi(()=>new {connected=ready,devices=peers.Select(p=>new {id=p.ID,name=p.Name,os=p.OS,online=p.Online,canSend=p.Ready}).ToArray()});
-   case "inbox":return OnUi(()=>new {files=mem.Items.Where(e=>e.In&&e.Ok).Skip(Math.Max(0,req.offset)).Take(40).Select(e=>new {id=EntryKey(e),name=e.Name,type=e.Body==null?"file":"text",device=e.Device,size=e.Size,time=e.When.ToLocalTime().ToString("s"),pending=e.Pending}).ToArray()});
+   case "inbox":return OnUi(()=>new {files=mem.Items.Where(e=>e.In&&e.Ok).Skip(Math.Max(0,req.offset)).Take(40).Select(e=>new {id=EntryKey(e),name=e.Name,type=e.Body==null?"file":"text",device=e.Device,deviceId=e.DeviceId,size=e.Size,time=e.When.ToLocalTime().ToString("s"),pending=e.Pending}).ToArray()});
    case "read_received":{
     var item=OnUi(()=>mem.Items.FirstOrDefault(e=>e.In&&e.Ok&&EntryKey(e)==req.id));
     if(item!=null&&item.Body!=null){

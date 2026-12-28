@@ -29,9 +29,9 @@ class Peer {
  public bool Ready {get{return Online && TaildropTarget==1 && IP!="";}}
 }
 class State { public string BackendState; public Peer Self; public Dictionary<string,Peer> Peer; }
-class Part { public string Name,FinalPath,Started,PeerID; public long Sent,DeclaredSize,Received; public bool Done,Finished; }
+class Part { public string Name,PartialPath,FinalPath,Started,PeerID; public long Sent,DeclaredSize,Received; public bool Done,Finished; }
 class Notice { public Part[] IncomingFiles,OutgoingFiles; }
-class Entry {public string Name,File,Device,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending; public long Size;}
+class Entry {public string Name,File,Device,DeviceId,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending,Folder; public long Size;}
 class Item {
  public Guid Token;
  public string Name,File,TempDir;
@@ -137,13 +137,13 @@ partial class Desk {
    UpdateFolderTip();
   }
   InitComposer();
-  Click("Earlier",()=>{limit+=18;DrawCards();});
+  InitConversation();
   Click("Pin",Hide);Click("Folder",()=>{if(string.IsNullOrEmpty(mem.Directory))ChooseInbox();else Explore(null);});
   B("Folder").PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;ChooseInbox();};
 
   Click("Compose",()=>Tab(false));Click("Log",()=>Tab(!history));
   var scroll=Get<ScrollViewer>("DeviceScroll");scroll.PreviewMouseWheel+=(s,e)=>{scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;};
-  Click("Clean",()=>{if(!Equals(B("Clean").Content,"确认清空")){B("Clean").Content="确认清空";return;}mem.Items.RemoveAll(x=>!x.Pending);B("Clean").Content="清空记录";Save();DrawLog();});
+  Click("Clean",()=>{if(!Equals(B("Clean").Content,"确认清空")){B("Clean").Content="确认清空";return;}mem.Items.RemoveAll(x=>!x.Pending);TrimPreviews();S("Cards").Children.Clear();B("Clean").Content="清空记录";Save();DrawLog();});
   Click("Pick",Pick);
   Click("Send",()=>{if(busy)Stop();else Send();});
   win.PreviewDragOver+=(s,e)=>{bool ok=Accepts(e.Data);e.Effects=ok?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;if(ok){if(history)Tab(false);Drag(true);}};
@@ -161,7 +161,7 @@ partial class Desk {
    if(e.Key==Key.V){e.Handled=true;PasteClipboard(false);}
   };
   win.Closing+=(s,e)=>{if(!exit&&!testing){e.Cancel=true;Hide();}};
-  Toggle();DrawQueue();Tab(false);
+  Toggle();DrawQueue();
  }
  void Run(){
   app.SessionEnding+=(s,e)=>Shutdown();app.Exit+=(s,e)=>Shutdown();
@@ -206,6 +206,7 @@ partial class Desk {
   ready=state!=null&&state.BackendState=="Running"&&state.Self!=null;
   Toggle();
   peers=ready&&state.Peer!=null?state.Peer.Values.Where(p=>p.ID!=null&&p.ID!=state.Self.ID).OrderByDescending(p=>p.Ready).ThenByDescending(p=>p.Online).ThenBy(p=>p.Name).ToList():new List<Peer>();
+  ResolveDevices();
   Listen(state);
   if(!busy&&!peers.Any(p=>p.ID==selected&&p.Ready))selected="";
   if(!busy&&initial&&selected==""&&peers.Count(p=>p.Ready)==1)selected=peers.First(p=>p.Ready).ID;
@@ -376,7 +377,7 @@ partial class Desk {
    try{
     string name=Path.GetFileName(f.Name);
     if(name!=f.Name||name=="."||name==".."||name.IndexOfAny(Path.GetInvalidFileNameChars())>=0)continue;
-    string key=name+"|"+(string.IsNullOrWhiteSpace(f.Started)?f.FinalPath:f.Started);
+    string key=SenderId(f)+"|"+name+"|"+(string.IsNullOrWhiteSpace(f.Started)?f.FinalPath:f.Started);
     var now=DateTime.UtcNow;
     foreach(var k in seen.Where(x=>(now-x.Value).TotalMinutes>30).Select(x=>x.Key).ToArray())seen.Remove(k);
     if(seen.ContainsKey(key)&&(!string.IsNullOrEmpty(f.Started)||(now-seen[key]).TotalSeconds<3))continue;seen[key]=now;

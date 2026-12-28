@@ -10,7 +10,7 @@ partial class Desk {
  Entry Example(string name,string sample,string text){
   var file=Path.Combine(inbox,name);
   if(text!=null)File.WriteAllText(file,text,new UTF8Encoding(false));else File.Copy(Path.Combine(root,sample),file,true);
-  var e=new Entry{In=true,Ok=true,When=DateTime.Now,File=file,Name=name,Size=new FileInfo(file).Length};
+  var e=new Entry{In=true,Ok=true,When=DateTime.Now,File=file,Name=name,Device="Studio-PC",DeviceId="p1",Size=new FileInfo(file).Length};
   Record(e);return e;
  }
  void TestCards(){
@@ -43,9 +43,26 @@ partial class Desk {
   Until(()=>running.Count==0);win.UpdateLayout();
   Check(win.ActualHeight<=win.MaxHeight+1&&Get<ScrollViewer>("Flow").ScrollableHeight>0,"overflow");
   Snapshot("03-overflow",(FrameworkElement)win.Content);
+  var flow=Get<ScrollViewer>("Flow");
+  Until(()=>flow.ScrollableHeight-flow.VerticalOffset<2);
+  flow.ScrollToTop();Until(()=>!followLatest&&flow.VerticalOffset<=1);
+  var first=S("Cards").Children.OfType<Border>().First();
+  var msg=new Entry{In=true,Ok=true,Name="文字",Body="到了联系我",Device="Studio-PC",DeviceId="p1",When=DateTime.Now};
+  Record(msg);win.UpdateLayout();
+  Check(!followLatest&&unseen==1&&flow.VerticalOffset<=1&&B("Latest").IsVisible&&first==S("Cards").Children.OfType<Border>().First(),"reading older messages keeps position");
+  ToLatest();Until(()=>flow.ScrollableHeight-flow.VerticalOffset<2);
+  Check(followLatest&&unseen==0&&!B("Latest").IsVisible,"jump to newest");
+  for(int i=0;i<6;i++)RecordSent(TextItem("文件 "+i),new Peer{HostName="Studio-PC",ID="p1",OS="windows"},null);
+  win.UpdateLayout();
+  Check(B("Earlier").IsVisible&&S("Cards").Children.OfType<Border>().Count()==18,"single column page limit");
+  flow.ScrollToTop();Until(()=>flow.VerticalOffset<=1);
+  LoadEarlier();win.UpdateLayout();
+  Check(!B("Earlier").IsVisible&&S("Cards").Children.OfType<Border>().Count()==mem.Items.Count,"load earlier conversation");
   Hide();Check(!win.IsVisible&&!win.Topmost&&big.Pending,"unpin leaves unread");
-  foreach(var item in mem.Items.ToArray())Ack(item);
-  Check(Get<Border>("Reader").Visibility==Visibility.Collapsed,"shrink");
+  foreach(var item in mem.Items.Where(x=>x.Pending).ToArray())Ack(item);
+  Check(Get<Border>("Reader").Visibility==Visibility.Visible&&S("Cards").Children.OfType<Border>().Count()==mem.Items.Count,"acknowledged files remain in conversation");
+  mem.Items.Clear();TrimPreviews();DrawCards();
+  Check(Get<Border>("Reader").Visibility==Visibility.Collapsed,"empty conversation shrinks");
   Show();draft.Text="  \r\n  今天下午有空吗？";Check(B("Send").IsEnabled,"composer");
   QueueDraft();Check(items.Count==1&&items[0].Name=="文字"&&Encoding.UTF8.GetString(items[0].Bytes)=="今天下午有空吗？","UTF-8 draft");
  }

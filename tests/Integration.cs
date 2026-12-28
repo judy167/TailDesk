@@ -87,6 +87,7 @@ partial class Desk{
   draft.Clear();SelectItem(items[0],mod);SelectItem(items[2],mod);
   Send();Until(()=>!busy&&!checking);
   Check(items.Count==0&&!File.Exists(sent)&&lastNote.StartsWith("已成功发送 4 项"),"all attachments sent despite partial selection "+lastNote);
+  Check(mem.Items.Any(x=>x.Folder&&x.Ok&&!x.In&&x.Name=="mixed.zip")&&mem.Items.Any(x=>!x.In&&x.Ok&&x.File==null&&x.Name.EndsWith(".png")),"sent ZIP and screenshot retained as messages");
   RemoveItems(items.ToArray());draft.Clear();Check(temporary.Count==0,"temporary cleanup");
  }
  void TestFolderAccess(){
@@ -108,6 +109,9 @@ partial class Desk{
  }
  void TestRelease(){
   TestFolderAccess();
+  Check(SenderId(new Part{Name="test.a.png",PartialPath=@"C:\temp\test.a.png.n12345CNTRL.partial"})=="n12345CNTRL","Taildrop stable sender id");
+  Check(SenderId(new Part{Name="test.a.png",PartialPath="test.a.png.partial"})==null&&SenderId(new Part{Name="test.a.png",PartialPath="test.png.p1.partial"})==null,"unattributed transfers never guessed");
+  Check(Route(new Entry{In=true})=="未知设备 → 我","legacy incoming file");
   TestPaste();
   items.Clear();draft.Clear();DrawQueue();lastNote="";
   Check(PeerUpdate("{\"PeerChangedPatch\":[{\"Online\":true}]}")&&!PeerUpdate("{\"PeerChangedPatch\":[{\"Endpoints\":[]}]}"),"event filter");
@@ -120,28 +124,43 @@ partial class Desk{
   File.WriteAllText(Path.Combine(dir,"附件","中文 演示.txt"),"测试内容",new UTF8Encoding(false));
   // Use fresh files because the PDF renderer may retain a read-only mapping.
   var p=Example("行程备忘.pdf","sample.pdf",null);
-  var t=Example("转发测试.txt",null,"这条消息可以拖回输入框。");
+  var t=Example("集合地点.txt",null,"我在东站南门等你。");
   Until(()=>running.Count==0);
   Insert(Payload(p,previews[p]));Insert(Payload(t,previews[t]));
   var folders=new DataObject();folders.SetFileDropList(new System.Collections.Specialized.StringCollection{dir});
   Insert(folders);
   Check(items.Count==2&&items[1].Folder&&draft.Text==previews[t].Text,"drop and paste both types");
   Check(Get<WrapPanel>("Queue").Children.Count>=2,"attachment chips");
-  Example("路线图.png","sample.png",null);
+  mem.Items.RemoveAll(x=>!x.Pending);
+  TrimPreviews();
+  var desktop=new Peer{ID="p1",HostName="Studio-PC",OS="windows"};
+  var sentFile=Path.Combine(root,"路线图.png");
+  File.Copy(Path.Combine(root,"sample.png"),sentFile,true);
+  RecordSent(Attachment(sentFile),desktop,null);
+  var outgoingFile=mem.Items[0];
   Example("出行清单.pdf","sample.pdf",null);
-  Record(new Entry{In=true,Ok=true,Name="文字",Device="Studio-PC",When=DateTime.Now,Body="出行清单更新了，出发前记得看一下。\r\nhttps://example.com/trip"});
-  RecordSent(TextItem("好，我把车票也发给你。"),new Peer{HostName="Studio-PC",OS="windows"},null);
+  Record(new Entry{In=true,Ok=true,Name="文字",Device="Studio-PC",DeviceId="p1",When=DateTime.Now,Body="清单更新好了，明天几点出发？"});
+  RecordSent(TextItem("八点半，车站见。"),desktop,null);
   Until(()=>running.Count==0);
-  var bubbles=((Mosaic)S("Cards").Children[0]).Children.OfType<Border>().Take(2).ToArray();
+  var bubbles=S("Cards").Children.OfType<Border>().Reverse().ToArray();
   Check(bubbles[0].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[1].HorizontalAlignment==HorizontalAlignment.Left,"conversation alignment");
+  Check(bubbles[2].HorizontalAlignment==HorizontalAlignment.Left&&bubbles[3].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[3].Tag==outgoingFile,"file alignment and order");
+  Check(Route(outgoingFile)=="我 → Studio-PC"&&!CanRead(outgoingFile)&&SameSource(outgoingFile),"outgoing file separated from inbox");
+  selected="";ReplyTo(outgoingFile);Check(selected=="p1"&&draft.Text==previews[t].Text&&items.Count==2,"reply selects destination, preserves draft");
   // Let the image's initial DPI notification bubble to the real window
   // handler. A static inbox must retain its visual tree after layout.
-  var cards=S("Cards");var original=cards.Children[0];
+  var cards=S("Cards");var original=cards.Children.OfType<Border>().First();
   win.UpdateLayout();
   var settled=Stopwatch.StartNew();
-  Until(()=>settled.ElapsedMilliseconds>=300||cards.Children[0]!=original);
-  Check(cards.Children[0]==original,"image preview must not rebuild an idle conversation");
+  Until(()=>settled.ElapsedMilliseconds>=300||cards.Children.OfType<Border>().First()!=original);
+  Check(cards.Children.OfType<Border>().First()==original,"image preview must not rebuild an idle conversation");
+  win.MaxHeight=1018;ToLatest();win.UpdateLayout();
   Snapshot("04-attachments",(FrameworkElement)win.Content);
+  var originalDraft=draft.Text;var count=items.Count;
+  Reuse(outgoingFile);Until(()=>items.Count==count+1);
+  Check(!busy&&draft.Text==originalDraft&&items.Last().File==sentFile,"add original without sending");
+  RemoveItems(new[]{items.Last()});
+  win.MaxHeight=826;
   Hide();
   var ai=Task.Run(()=>CallLocal(new Map{{"name","send"},{"device","p1"},{"path",dir}}));Until(()=>ai.IsCompleted);
   Check((string)ai.Result["state"]=="sending","AI immediate send");
@@ -203,7 +222,7 @@ partial class Desk{
    Until(()=>test.HasExited);
    Check(test.ExitCode==0,"Windows receive process");
    Check(mem.Items.Count(x=>!x.In&&x.Body=="正文与文件一起发送")==1&&mem.Items.Count(x=>x.In&&x.Body=="已收到，回程见！")==1,"Windows two-way delivery");
-   var rows=((Mosaic)S("Cards").Children[0]).Children.OfType<Border>().Where(b=>(bool)b.Tag).ToArray();
+   var rows=S("Cards").Children.OfType<Border>().Where(b=>((Entry)b.Tag).Body!=null).ToArray();
    Check(rows.Any(b=>b.HorizontalAlignment==HorizontalAlignment.Right)&&rows.Any(b=>b.HorizontalAlignment==HorizontalAlignment.Left),"visible two-way conversation");
    Until(()=>lastNote=="");
   }
@@ -227,9 +246,10 @@ partial class Desk{
   var result=Json().Serialize(HandleRequest(new Request{name="read_received",id=text[1].EntryId}));
   Check(result.Contains("第二行"),"AI reads message");
   TogglePanel();Until(()=>running.Count==0);
-  var mosaic=(Mosaic)S("Cards").Children[0];
-  Check(mosaic.Children.OfType<Border>().Count(b=>(bool)b.Tag&&((StackPanel)b.Child).Children.OfType<TextBox>().Any()&&((StackPanel)b.Child).Children.Count==2)==3,"full text rows without buttons");
+  Check(S("Cards").Children.OfType<Border>().Count(b=>((Entry)b.Tag).Body!=null&&((StackPanel)b.Child).Children.OfType<TextBox>().Any()&&((StackPanel)b.Child).Children.Count==2)==3,"full text rows without buttons");
   var e=mem.Items.First(x=>x.File!=null);Check(Kind(e.Name)=="压缩包"&&File.Exists(e.File)&&win.Topmost,"receive zip");
+  Check(e.DeviceId=="p1"&&Route(e)=="Studio-PC → 我","sender resolved from partial path");
+  Check(Json().Serialize(HandleRequest(new Request{name="inbox"})).Contains("Studio-PC"),"inbox device metadata");
   using(var f=File.OpenRead(e.File))using(var zip=new ZipArchive(f,ZipArchiveMode.Read)){
    Check(zip.GetEntry("示例资料/空目录/")!=null,"empty folder");
    using(var reader=new StreamReader(zip.GetEntry("示例资料/附件/中文 演示.txt").Open()))Check(reader.ReadToEnd()=="测试内容","exact zip contents");

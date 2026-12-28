@@ -38,7 +38,7 @@
   <Style TargetType="ScrollBar"><Setter Property="Width" Value="9"/></Style>
  </Window.Resources>
  <Grid Margin="14,11,14,17">
-  <Grid.RowDefinitions><RowDefinition Height="49"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="49"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <Border Style="{StaticResource shadow}" CornerRadius="25" IsHitTestVisible="False"/>
   <Border Style="{StaticResource pearl}" Background="Transparent" CornerRadius="25" Padding="15,0,9,0">
    <DockPanel>
@@ -59,8 +59,8 @@
     </StackPanel>
    </DockPanel>
   </Border>
-  <Border Grid.Row="1" Visibility="{Binding Visibility, ElementName=Zone}" Style="{StaticResource shadow}" IsHitTestVisible="False" Margin="0,8,0,0"/>
-  <Border Grid.Row="1" Style="{StaticResource pearl}" Background="Transparent" Margin="0,8,0,0" Name="Zone" Padding="11,10,11,9">
+  <Border Grid.Row="2" Visibility="{Binding Visibility, ElementName=Zone}" Style="{StaticResource shadow}" IsHitTestVisible="False" Margin="0,8,0,0"/>
+  <Border Grid.Row="2" Style="{StaticResource pearl}" Background="Transparent" Margin="0,8,0,0" Name="Zone" Padding="11,10,11,9">
    <StackPanel>
     <Grid Name="SendPane">
      <StackPanel>
@@ -97,20 +97,21 @@
     <TextBlock Name="Info" Margin="6,6,4,0" FontSize="12" Foreground="#625B60" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
    </StackPanel>
   </Border>
-  <Border Grid.Row="2" Style="{StaticResource shadow}" Margin="0,8,0,0" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=Reader}"/>
-  <Border Name="Reader" Grid.Row="2" Style="{StaticResource pearl}" Background="Transparent" Margin="0,8,0,0" Padding="10,9,10,10" Visibility="Collapsed">
+  <Border Grid.Row="1" Style="{StaticResource shadow}" Margin="0,8,0,0" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=Reader}"/>
+  <Border Name="Reader" Grid.Row="1" Style="{StaticResource pearl}" Background="#A8F4F3F4" Margin="0,8,0,0" Padding="10,9,10,10" Visibility="Collapsed">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="30"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <DockPanel Margin="5,0,2,4">
      <Button Name="Compose" Content="返回" DockPanel.Dock="Right" Padding="7,2" FontSize="12" Visibility="Collapsed"/>
      <Button Name="Clean" Content="清空记录" DockPanel.Dock="Right" Padding="7,2" FontSize="12" Visibility="Collapsed"/>
+     <Button Name="Latest" Content="↓ 最新" DockPanel.Dock="Right" Padding="8,2" FontSize="12" Background="#E1EFEB" Foreground="#345D54" Visibility="Collapsed"/>
      <TextBlock Name="LogName" VerticalAlignment="Center" FontWeight="DemiBold" FontSize="13"/>
     </DockPanel>
     <ScrollViewer Name="Flow" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="VerticalOnly">
      <StackPanel>
       <StackPanel Name="History" Visibility="Collapsed"/>
-      <StackPanel Name="Cards"/>
-      <Button Name="Earlier" Content="显示更多" Visibility="Collapsed" Margin="0,6,0,0"/>
+      <Button Name="Earlier" Content="查看更早消息" FontSize="12" Foreground="#66636A" HorizontalAlignment="Center" Visibility="Collapsed" Margin="0,0,0,4"/>
+      <StackPanel Name="Cards" Margin="1,0,4,0"/>
      </StackPanel>
     </ScrollViewer>
    </Grid>

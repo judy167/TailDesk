@@ -99,8 +99,8 @@ partial class Desk {
   if(log)T("Info").Visibility=Visibility.Collapsed;else if(!busy)Footer();
   B("Compose").Visibility=B("Clean").Visibility=Vis(log);
   S("History").Visibility=Vis(log);S("Cards").Visibility=Vis(!log);
-  if(log)DrawLog();else DrawCards();
-  Get<ScrollViewer>("Flow").ScrollToTop();
+  if(log){B("Latest").Visibility=Visibility.Collapsed;DrawLog();Get<ScrollViewer>("Flow").ScrollToTop();}
+  else{limit=18;DrawCards();ToLatest();}
  }
  void Toggle(){
   T("Connection").Text=!File.Exists(cli)&&!testing?"未安装":!ready?"离线":!watching?"重连中":"";
@@ -159,13 +159,13 @@ partial class Desk {
  void DrawLog(){
   var list=S("History");list.Children.Clear();B("Clean").IsEnabled=mem.Items.Any(e=>!e.Pending);
   Get<Border>("Reader").Visibility=Visibility.Visible;B("Earlier").Visibility=Visibility.Collapsed;
-  T("LogName").Text="传输记录";
+  T("LogName").Text="传输记录";T("LogName").Cursor=null;T("LogName").ToolTip=null;
   if(mem.Items.Count==0)list.Children.Add(Label("还没有传输记录",12,"#625B60"));
   foreach(var ent in mem.Items){
    if(ent.Body!=null){var message=MessageRow(ent);message.Margin=Gap(0,0,0,6);list.Children.Add(message);continue;}
-   string detail=ent.When.ToLocalTime().ToString("MM-dd HH:mm")+" · "+(ent.In?(ent.Ok?Kind(ent.Name)+" · "+Size(ent.Size):ent.Message):ent.Ok?"发往 "+ent.Device:ent.Message);
+   string detail=ent.When.ToLocalTime().ToString("MM-dd HH:mm")+" · "+Route(ent)+" · "+(ent.Ok?Size(ent.Size):ent.Message);
    bool preview=ent.In&&ent.File!=null&&ent.Ok;
-   Action click=()=>{if(preview){ent.Pending=true;Save();Tab(false);}else Explore(ent.File??folder);};
+   Action click=()=>{if(preview){Tab(false);ShowEntry(ent);}else Explore(ent.File??folder);};
    list.Children.Add(Row(ent.Name,detail,ent.Ok?(ent.In?"\uE896":"\uE898"):"\uE7BA","#50464B","#14A59A9F",preview?"预览":"定位",ent.File??folder,ent.In||ent.File!=null?click:null,true));
   }
  }
@@ -173,11 +173,12 @@ partial class Desk {
   if(entry.EntryId==null)entry.EntryId=Guid.NewGuid().ToString("N");
   entry.Pending=entry.In&&entry.Body==null;mem.Items.Insert(0,entry);
   foreach(var old in mem.Items.Where(x=>!x.Pending).Skip(200).ToArray())mem.Items.Remove(old);
+  TrimPreviews();
   bool saved=Save();
   if(!saved&&entry.Body!=null){mem.Items.Remove(entry);return false;}
   if(win.IsVisible){
    if(history)DrawLog();
-   else if(entry.In||entry.Body!=null){limit=18;DrawCards();Get<ScrollViewer>("Flow").ScrollToTop();}
+   else if(InConversation(entry))AppendConversation(entry);
   }
   return saved;
  }

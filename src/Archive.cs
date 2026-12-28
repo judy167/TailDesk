@@ -90,6 +90,33 @@ partial class Desk {
   }
   throw new IOException("重名文件过多");
  }
+ // Taildrop direct mode appends ".<stable node ID>.partial" to the original
+ // basename. Never infer a sender from the selected device or from FinalPath.
+ static string SenderId(Part part){
+  if(!string.IsNullOrWhiteSpace(part.PeerID))return part.PeerID;
+  if(string.IsNullOrEmpty(part.PartialPath)||!Plain(part.Name))return null;
+  try{
+   string leaf=Path.GetFileName(part.PartialPath),prefix=part.Name+".";
+   const string end=".partial";
+   if(!leaf.StartsWith(prefix,StringComparison.Ordinal)||!leaf.EndsWith(end,StringComparison.Ordinal)||leaf.Length<=prefix.Length+end.Length)return null;
+   var id=leaf.Substring(prefix.Length,leaf.Length-prefix.Length-end.Length);
+   return Regex.IsMatch(id,@"\A[A-Za-z0-9_-]{1,128}\z")?id:null;
+  }catch(ArgumentException){return null;}
+ }
+ string DeviceName(string id){
+  var peer=string.IsNullOrEmpty(id)?null:peers.FirstOrDefault(x=>x.ID==id);
+  return peer==null?null:peer.Name;
+ }
+ void ResolveDevices(){
+  bool changed=false;
+  foreach(var item in mem.Items.Where(x=>string.IsNullOrEmpty(x.Device)&&!string.IsNullOrEmpty(x.DeviceId))){
+   item.Device=DeviceName(item.DeviceId);
+   if(!string.IsNullOrEmpty(item.Device))changed=true;
+  }
+  if(!changed)return;
+  Save();
+  if(win.IsVisible){if(history)DrawLog();else DrawCards();}
+ }
  int archiving;
  async void Receive(Part f){
   if(!Plain(f.Name))return;
@@ -114,7 +141,9 @@ partial class Desk {
     path=null;
    }
    string message=archived?"已保存到收件目录":path!=null?"未归档，文件仍在下载目录":"未能定位，请检查下载目录";
-   Record(new Entry{Name=name,File=path,Size=bytes,When=DateTime.Now,In=true,Ok=archived,Message=message});
+   var sender=SenderId(f);
+   Record(new Entry{Name=name,File=path,Size=bytes,When=DateTime.Now,In=true,Ok=archived,Message=message,
+    DeviceId=sender,Device=DeviceName(sender)});
   }finally{archiving--;}
  }
 }
