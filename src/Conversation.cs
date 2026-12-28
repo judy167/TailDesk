@@ -8,9 +8,8 @@ using System.Windows.Media;
 partial class Desk {
  int limit=18,unseen;
  bool followLatest=true;
- static bool InConversation(Entry e){
-  if(e.In)return e.Ok||e.Pending;
-  return e.Ok&&(e.Body!=null||e.File!=null||e.Name!="文字");
+ bool InConversation(Entry e){
+  return e.Ok&&(e.Body!=null||availableFiles.Contains(e)&&(!e.In||InInbox(e)));
  }
  void ReplyTo(Entry e){
   if(busy||string.IsNullOrEmpty(e.DeviceId))return;
@@ -48,7 +47,7 @@ partial class Desk {
   Click("Earlier",LoadEarlier);Click("Latest",ToLatest);
   T("LogName").MouseLeftButtonUp+=(s,e)=>{
    if(history)return;
-   var oldest=mem.Items.LastOrDefault(x=>x.In&&x.Pending);
+   var oldest=mem.Items.LastOrDefault(x=>x.In&&x.Pending&&InConversation(x));
    if(oldest!=null)ShowEntry(oldest);
   };
   var flow=Get<ScrollViewer>("Flow");
@@ -74,14 +73,14 @@ partial class Desk {
  void LoadEarlier(){
   var flow=Get<ScrollViewer>("Flow");
   double offset=flow.VerticalOffset,extent=flow.ExtentHeight;
-  limit+=18;followLatest=false;DrawCards();
+  limit+=18;followLatest=false;DrawCards();CheckSources();
   win.UpdateLayout();
   flow.ScrollToVerticalOffset(offset+Math.Max(0,flow.ExtentHeight-extent));UpdateLatest();
  }
  void ShowEntry(Entry entry){
   if(!InConversation(entry))return;
   limit=Math.Max(limit,mem.Items.Where(InConversation).TakeWhile(x=>x!=entry).Count()+1);
-  if(!entry.Pending)expanded.Add(entry);
+  if(entry.In&&entry.Body==null&&!entry.Pending)expanded.Add(entry);
   followLatest=false;DrawCards();win.UpdateLayout();
   var row=conversation.Children.OfType<Border>().FirstOrDefault(b=>b.Tag==entry);
   if(row!=null)row.BringIntoView();
@@ -114,7 +113,7 @@ partial class Desk {
   if(followLatest)ToLatest();
  }
  void ConversationTitle(){
-  int pending=mem.Items.Count(x=>x.In&&x.Pending);
+  int pending=mem.Items.Count(x=>x.In&&x.Pending&&InConversation(x));
   T("LogName").Text=pending>0?"对话   ·   "+pending+" 个文件待确认":"对话";
   T("LogName").ToolTip=pending>0?"跳到最早的待确认文件":null;
   T("LogName").Cursor=pending>0?Cursors.Hand:null;
@@ -137,11 +136,13 @@ partial class Desk {
   var list=conversation;
   var row=list.Children.OfType<Border>().FirstOrDefault(x=>x.Tag==item);
   if(row==null)return;
+  if(!InConversation(item)){DrawCards();return;}
   int index=list.Children.IndexOf(row);
   list.Children.RemoveAt(index);list.Children.Insert(index,FileRow(item));
  }
  void TrimPreviews(){
   foreach(var e in previews.Keys.Where(e=>!mem.Items.Contains(e)).ToArray())previews.Remove(e);
   expanded.RemoveWhere(e=>!mem.Items.Contains(e));
+  availableFiles.RemoveWhere(e=>!mem.Items.Contains(e));
  }
 }

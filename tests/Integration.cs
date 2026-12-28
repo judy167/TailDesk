@@ -119,7 +119,8 @@ partial class Desk{
   draft.Clear();SelectItem(items[0],mod);SelectItem(items[2],mod);
   Send();Until(()=>!busy&&!checking);
   Check(items.Count==0&&!File.Exists(sent)&&lastNote.StartsWith("已成功发送 4 项"),"all attachments sent despite partial selection "+lastNote);
-  Check(mem.Items.Any(x=>x.Folder&&x.Ok&&!x.In&&x.Name=="mixed.zip")&&mem.Items.Any(x=>!x.In&&x.Ok&&x.File==null&&x.Name.EndsWith(".png")),"sent ZIP and screenshot retained as messages");
+  Check(mem.Items.Any(x=>x.Folder&&x.Ok&&!x.In&&x.Name=="mixed.zip")&&mem.Items.Any(x=>!x.In&&x.Ok&&x.File==null&&x.Name.EndsWith(".png")),"sent ZIP and screenshot retained in history");
+  Check(!mem.Items.Any(x=>x.Body==null&&x.File==null&&InConversation(x)),"temporary files without an original stay out of conversation");
   RemoveItems(items.ToArray());draft.Clear();Check(temporary.Count==0,"temporary cleanup");
  }
  void CheckEditorBottom(){
@@ -295,6 +296,8 @@ partial class Desk{
    var head=(DockPanel)((StackPanel)tile.Child).Children[0];
    Check(head.Children.OfType<TextBlock>().Select(x=>x.Text).SequenceEqual(new[]{item.When.ToLocalTime().ToString("HH:mm"),Kind(item.Name)}),"only type and time on file cards");
   }
+  var outgoingImage=((StackPanel)bubbles[3].Child).Children.OfType<Image>().Single();
+  Check(outgoingImage.ToolTip==null&&outgoingImage.Cursor==null,"sent image has no expand action");
   Check(outgoingFile.Device=="Studio-PC"&&!CanRead(outgoingFile)&&SameSource(outgoingFile),"outgoing file separated from inbox");
   selected="";ReplyTo(outgoingFile);Check(selected=="p1"&&draft.Text==previews[t].Text&&items.Count==2,"reply selects destination, preserves draft");
   // Let the image's initial DPI notification bubble to the real window

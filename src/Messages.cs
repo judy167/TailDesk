@@ -98,8 +98,6 @@ partial class Desk {
   string body=error==null&&WindowsPeer(peer)&&item.Bytes!=null?strictUtf8.GetString(item.Bytes):null;
   var entry=new Entry{Name=item.Name,File=item.TempDir==null?item.File:null,Device=peer.Name,DeviceId=peer.ID,
    Folder=item.Folder,Size=item.Size,In=false,Ok=error==null,When=DateTime.Now,Message=error,Body=body};
-  if(entry.Ok&&item.TempDir!=null&&item.Thumbnail!=null)
-   previews[entry]=new Preview{Image=item.Thumbnail as System.Windows.Media.Imaging.BitmapSource,RequestedWidth=972};
   Record(entry);
   if(entry.Ok&&item.Bytes==null)SendFileColor(peer,item.Name,item.Size);
  }

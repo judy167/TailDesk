@@ -7,8 +7,8 @@ sealed class FileTile:Border {
  public int PreviewWeight;
 }
 
-// Adjacent files share one row in chronological order. Messages, dates and
-// expanded previews break a pair and have the whole next row to themselves.
+// Each uninterrupted group of files has two independent column bottoms.
+// Never round the shorter column up to its neighbour, even for a small gap.
 sealed class Mosaic:Panel {
  const double Gap=8;
  readonly HashSet<Entry> expanded;
@@ -25,22 +25,28 @@ sealed class Mosaic:Panel {
  }
  double LayoutTiles(double width,bool arrange){
   double top=0;
-  for(int i=0;i<InternalChildren.Count;i++){
+  for(int i=0;i<InternalChildren.Count;){
    var first=Compact(i);
    var second=width>=295&&first!=null?Compact(i+1):null;
-   if(second!=null){
-    double usable=width-Gap;
-    int a=first.PreviewWeight,b=second.PreviewWeight;
-    double narrow=Math.Max(138,Math.Floor(usable*(a==b ? .44 : .41)));
-    double split=a>=b?usable-narrow:narrow;
-    double left=Place(first,0,top,split,arrange);
-    double right=Place(second,split+Gap,top,usable-split,arrange);
-    top+=Math.Max(left,right);
-    i++;
-   }else{
+   if(second==null){
     double w=first==null?width:Math.Min(width,first.PreviewWeight>=2?292:238);
-    top+=Place(InternalChildren[i],0,top,w,arrange);
+    top+=Place(InternalChildren[i++],0,top,w,arrange);
+    continue;
    }
+   // Keep the column boundary fixed until a date, message or expanded
+   // receipt. The 8 DIP bottom margin is already in each tile's DesiredSize.
+   double usable=width-Gap;
+   int a=first.PreviewWeight,b=second.PreviewWeight;
+   double narrow=Math.Max(138,Math.Floor(usable*(a==b ? .44 : .41)));
+   double split=a>=b?usable-narrow:narrow;
+   double left=top,right=top;
+   FileTile tile;
+   while((tile=Compact(i))!=null){
+    if(left<=right)left+=Place(tile,0,left,split,arrange);
+    else right+=Place(tile,split+Gap,right,usable-split,arrange);
+    i++;
+   }
+   top=Math.Max(left,right);
   }
   return top;
  }

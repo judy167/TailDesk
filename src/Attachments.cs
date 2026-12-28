@@ -50,7 +50,7 @@ partial class Desk {
    var old=mem.Directory;mem.Directory=dir;
    if(!Save()){mem.Directory=old;return;}
    inbox=dir;UpdateFolderTip();Note("已设置收件目录 · "+dir);
-   if(win.IsVisible&&!history)DrawCards();
+   if(win.IsVisible&&!history){DrawCards();CheckSources();}
   }catch(TimeoutException){Note("目录响应超时，请重新选择收件目录");}
   catch{Note("无法使用此目录，请选择普通文件夹");}
   finally{choosingInbox=false;if(!exit&&!dialog&&win.IsVisible)win.Topmost=true;}

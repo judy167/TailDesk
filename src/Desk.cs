@@ -168,7 +168,7 @@ partial class Desk {
  }
  void Run(){
   app.SessionEnding+=(s,e)=>Shutdown();app.Exit+=(s,e)=>Shutdown();
-  Hook();ObserveFolder();
+  Hook();ObserveFolder();WatchSources();
   lastPoll=DateTime.UtcNow;refresh.Interval=TimeSpan.FromMinutes(2);refresh.Tick+=(s,e)=>Refresh();refresh.Start();Refresh();
   StartBridge();
   var th=new Thread(Watch);th.IsBackground=true;th.Start();
@@ -180,7 +180,7 @@ partial class Desk {
  }
  static void End(P p){try{if(p!=null&&!p.HasExited)p.Kill();}catch{}}
  void Shutdown(){
-  if(exit)return;exit=true;refresh.Stop();StopBridge();CloseListener();lock(sync){End(observer);End(transfer);if(outbound!=null)outbound.Close();}
+  if(exit)return;exit=true;refresh.Stop();sourceTimer.Stop();StopBridge();CloseListener();lock(sync){End(observer);End(transfer);if(outbound!=null)outbound.Close();}
   if(hot)UnregisterHotKey(hwnd,KeyId);if(downloads!=null)downloads.Dispose();
   foreach(var item in temporary.ToArray())ReleaseTemp(item,true);
  }
