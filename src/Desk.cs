@@ -91,7 +91,19 @@ partial class Desk {
    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher)); var d=new Desk();
    d.Init();
 #if TEST
-   if(testing){if(args.Contains("--rx-test"))d.ReceiveTest();else d.Test(); return 0;}
+   if(testing){
+    // Pump and close WPF just as in the desktop process, including queued COM cleanup.
+    Exception failure=null;
+    app.Dispatcher.BeginInvoke(new Action(()=>{
+     try{if(args.Contains("--rx-test"))d.ReceiveTest();else d.Test();}
+     catch(Exception ex){failure=ex;}
+     finally{d.Shutdown();app.Shutdown();}
+    }));
+    app.Run();
+    if(failure!=null)throw new Exception("Integration test failed",failure);
+    GC.Collect();GC.WaitForPendingFinalizers();
+    return 0;
+   }
 #endif
    d.Run();
    app.Run();
