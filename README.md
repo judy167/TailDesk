@@ -1,6 +1,6 @@
 ﻿# TailDesk 3
 
-一个 Windows 右上角的 [Taildrop](https://tailscale.com/docs/features/taildrop?tab=windows) 收发面板。启动后在后台运行，**按 Ctrl + 2 显示或隐藏**。新收件留在面板里，等你打开时再看。
+一个 Windows 右上角的 [Taildrop](https://tailscale.com/docs/features/taildrop?tab=windows) 收发面板。启动时在后台运行。收到新文字、链接或文件后，面板自动浮现并保持置顶，不抢走当前输入焦点。按 **Ctrl + 2** 隐藏或重新打开。自己发送、AI 读取和加载已有记录时保持原来的显示状态。
 
 **[下载单文件 TailDesk.exe](https://github.com/judy167/TailDesk/releases/latest/download/TailDesk.exe)** · [发布记录与校验值](https://github.com/judy167/TailDesk/releases) · [本机 AI 接口](docs/AI.md)
 
@@ -85,7 +85,7 @@
 .\build.ps1 -Test
 ```
 
-生成文件位于 `build\TailDesk.exe`。去掉 `-Test` 可仅编译。集成测试使用两个独立 Windows 进程和本机回环连接，模拟 Tailscale 设备及文件事件，覆盖文字回执、隐藏收件、混合发送、ZIP、预览、同名处理、附件选择和本机 API。不会向实际设备发送测试内容。
+生成文件位于 `build\TailDesk.exe`。去掉 `-Test` 可仅编译。集成测试使用两个独立 Windows 进程和本机回环连接，模拟 Tailscale 设备及文件事件，覆盖文字回执、收件置顶、链接与复制、混合发送、ZIP、预览、同名处理、附件选择和本机 API。不会向实际设备发送测试内容。
 
 ## 自动发布
 

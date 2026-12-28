@@ -78,12 +78,26 @@ partial class Desk {
  }
  void TogglePanel(){if(win.IsVisible)Hide();else Show();}
  void Hide(){win.Hide();win.Topmost=false;}
- void Show(){
+ void RaisePanel(){
+  // A native picker stays above the panel until its own finally restores Topmost.
+  if(dialog||choosingInbox)return;
+  win.Topmost=true;
+  // HWND_TOPMOST with SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE.
+  if(hwnd!=IntPtr.Zero)SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0013);
+ }
+ void Show(bool activate=true){
   if(!testing)Place();
   foreach(var entry in previews.Where(p=>p.Value.Missing).Select(p=>p.Key).ToArray())previews.Remove(entry);
-  win.Topmost=true;Tab(false);win.Show();
-  if(!testing){
-   SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0013);win.Activate();
+  Tab(false);
+  // Prevent Windows from restoring focus to a previously focused editor
+  // during a passive reveal. Restore click-to-focus as soon as it is shown.
+  const int noActivate=0x08000000;
+  bool passive=!activate&&hwnd!=IntPtr.Zero&&(GetWindowLong(hwnd,-20)&noActivate)==0;
+  if(passive)SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)|noActivate);
+  try{win.Show();RaisePanel();}
+  finally{if(passive)SetWindowLong(hwnd,-20,GetWindowLong(hwnd,-20)&~noActivate);}
+  if(activate&&!testing){
+   win.Activate();
    if(marked.Count==0)draft.Focus();else Get<WrapPanel>("Queue").Focus();
    Soon();
   }
@@ -180,7 +194,11 @@ partial class Desk {
   TrimPreviews();
   bool saved=Save();
   if(!saved&&entry.Body!=null){mem.Items.Remove(entry);return false;}
-  if(win.IsVisible){
+  if(entry.In&&!exit&&!win.IsVisible){
+   // Show rebuilds the conversation including this entry. Don't append it twice.
+   Show(false);
+  }else if(win.IsVisible){
+   if(entry.In&&!exit)RaisePanel();
    if(history)DrawLog();
    else if(InConversation(entry))AppendConversation(entry);
   }

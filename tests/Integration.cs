@@ -16,6 +16,13 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 
 partial class Desk{
  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern uint GetDpiForWindow(IntPtr window);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern IntPtr GetForegroundWindow();
+ void CheckReminder(){
+  Check(hwnd!=IntPtr.Zero&&win.IsVisible&&win.Topmost&&!history,"visible pinned conversation");
+  int style=GetWindowLong(hwnd,-20);
+  Check((style&8)!=0&&(style&0x08000000)==0,"native topmost and clickable after reveal");
+  Check(GetForegroundWindow()!=hwnd,"notification did not take foreground");
+ }
  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out ScreenRect rect);
  void TestDisplayScaling(){
   // Use a transparent, non-activating window to exercise real monitor transitions.
@@ -168,7 +175,12 @@ partial class Desk{
   Check(FindLinks("https://example.com/a_(b)).").Single().Text=="https://example.com/a_(b)","balanced parentheses");
   Check(FindLinks("https://example.org/a,b,https://example.com/c").Count==2,"adjacent addresses");
   var original=mem.Items.ToArray();mem.Items.Clear();DrawCards();
+  Hide();
+  string previousDraft=draft.Text;draft.Text="未发草稿";
   Record(new Entry{In=true,Ok=true,Name="文字",Device="Studio-PC",DeviceId="p1",When=DateTime.Now,Body=body});
+  CheckReminder();
+  Check(draft.Text=="未发草稿","incoming text preserves draft");
+  draft.Text=previousDraft;
   RecordSent(TextItem("收到，八点半见。"),new Peer{HostName="Studio-PC",ID="p1",OS="windows"},null);
   win.UpdateLayout();
   var rows=S("Cards").Children.OfType<Border>().ToArray();
@@ -192,7 +204,11 @@ partial class Desk{
   var plain=(StackPanel)rows[1].Child;
   ((DockPanel)plain.Children[0]).Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
   Check(testCopy=="收到，八点半见。","copy outgoing plain text");
+  TogglePanel();
+  Check(!win.IsVisible&&!win.Topmost,"hotkey dismisses alert");
   var file=Example("链接.txt",null,body);
+  CheckReminder();
+  Check(S("Cards").Children.OfType<Border>().Count()==3,"file reopens panel once");
   Until(()=>running.Count==0);
   Check(((StackPanel)S("Cards").Children.OfType<Border>().Last().Child).Children.OfType<RichTextBox>().Any(),"text file link preview");
   Ack(file);
@@ -328,16 +344,19 @@ partial class Desk{
   ObserveFolder();cli=Path.Combine(root,"Mock.exe");
   Load(ReadState());
   win.WindowStartupLocation=WindowStartupLocation.Manual;win.Top=-5000;win.Left=-5000;win.ShowActivated=false;win.ShowInTaskbar=false;
+  hwnd=new System.Windows.Interop.WindowInteropHelper(win).EnsureHandle();
+  ToolWindow(hwnd);
+  Check(!win.IsVisible,"receiver starts hidden");
   var session=new Thread(Watch){IsBackground=true};session.Start();
   Check(listener!=null,"message listener");File.WriteAllText(Path.Combine(root,"ready"),"ok");
   try{Until(()=>mem.Items.Count>=4);}catch{throw new Exception("receive timed out: "+string.Join(",",mem.Items.Select(x=>x.Name)));}
-  Check(!win.IsVisible&&!win.Topmost&&running.Count==0,"hidden on receipt");
+  CheckReminder();
   var text=mem.Items.Where(x=>x.Body!=null).ToArray();
   Check(text.Length==3&&text[2].Body=="https://example.com/test?q=123"&&text[1].Body=="你好 🌲\r\n  第二行 "&&text[0].Body=="正文与文件一起发送","exact text and URL order");
   Check(text.All(x=>!x.Pending&&x.File==null)&&Directory.GetFiles(inbox).Length==1&&Directory.GetDirectories(inbox).Length==0,"no text files or categories");
   var result=Json().Serialize(HandleRequest(new Request{name="read_received",id=text[1].EntryId}));
   Check(result.Contains("第二行"),"AI reads message");
-  TogglePanel();Until(()=>running.Count==0);
+  Until(()=>running.Count==0);
   Check(S("Cards").Children.OfType<Border>().Count(b=>((Entry)b.Tag).Body!=null&&((StackPanel)b.Child).Children.OfType<TextBoxBase>().Any()&&((StackPanel)b.Child).Children.Count==2)==3,"selectable text rows with header copy");
   Check(S("Cards").Children.OfType<Border>().Any(b=>((StackPanel)b.Child).Children.OfType<RichTextBox>().Any()),"received URL is clickable");
   var e=mem.Items.First(x=>x.File!=null);Check(Kind(e.Name)=="压缩包"&&File.Exists(e.File)&&win.Topmost,"receive zip");
