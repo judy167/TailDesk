@@ -1,22 +1,20 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 
 sealed class FileTile:Border {
  public int PreviewWeight;
+ public bool FullWidth;
 }
 
 // Each uninterrupted group of files has two independent column bottoms.
 // Never round the shorter column up to its neighbour, even for a small gap.
 sealed class Mosaic:Panel {
  const double Gap=8;
- readonly HashSet<Entry> expanded;
- public Mosaic(HashSet<Entry> expanded){this.expanded=expanded;}
  FileTile Compact(int index){
   if(index>=InternalChildren.Count)return null;
   var tile=InternalChildren[index] as FileTile;
-  return tile!=null&&!expanded.Contains((Entry)tile.Tag)?tile:null;
+  return tile!=null&&!tile.FullWidth?tile:null;
  }
  static double Place(UIElement tile,double x,double y,double width,bool arrange){
   if(arrange)tile.Arrange(new Rect(x,y,width,tile.DesiredSize.Height));

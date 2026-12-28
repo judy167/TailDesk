@@ -123,6 +123,33 @@ partial class Desk{
   Check(!mem.Items.Any(x=>x.Body==null&&x.File==null&&InConversation(x)),"temporary files without an original stay out of conversation");
   RemoveItems(items.ToArray());draft.Clear();Check(temporary.Count==0,"temporary cleanup");
  }
+ DataObject testFileCopy;
+ void CheckFileCopy(Entry file){
+  var tile=conversation.Children.OfType<FileTile>().Single(b=>b.Tag==file);
+  var controls=((StackPanel)tile.Child).Children.OfType<UniformGrid>().Single();
+  var button=controls.Children.OfType<Button>().Single(b=>Equals(b.Content,"复制"));
+  string previous=testCopy,body=draft.Text,device=selected;
+  int count=items.Count,records=mem.Items.Count;
+  testFileCopy=null;
+  button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Check(testFileCopy!=null&&testFileCopy.ContainsFileDropList()&&testFileCopy.GetFileDropList()[0]==file.File&&!testFileCopy.ContainsText(),"file copy provides only the file, including text documents");
+  Check(testCopy==previous&&!busy&&draft.Text==body&&items.Count==count&&mem.Items.Count==records&&selected==device,"copy never sends or edits a draft");
+  Insert(testFileCopy);
+  Check(items.Count==count+1&&items.Last().File==file.File&&draft.Text==body&&!busy,"paste as attachment, not message");
+  RemoveItems(new[]{items.Last()});
+ }
+ void CheckStaticThumbnail(Entry item){
+  win.UpdateLayout();
+  var tile=conversation.Children.OfType<FileTile>().Single(b=>b.Tag==item);
+  var image=((StackPanel)tile.Child).Children.OfType<Image>().Single();
+  var size=tile.RenderSize;
+  var pos=tile.TranslatePoint(new Point(),conversation);
+  bool wasOpen=expanded.Contains(item);
+  image.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonUpEvent});
+  win.UpdateLayout();
+  Check(image.Cursor==null&&image.ToolTip==null&&!tile.FullWidth,"thumbnail has no zoom affordance");
+  Check(conversation.Children.Contains(tile)&&wasOpen==expanded.Contains(item)&&tile.RenderSize==size&&tile.TranslatePoint(new Point(),conversation)==pos,"thumbnail click preserves card geometry");
+ }
  void CheckEditorBottom(){
   win.UpdateLayout();
   var editor=Get<Border>("EditorRim");
@@ -245,6 +272,7 @@ partial class Desk{
   Check(conversation.Children.OfType<Border>().Count()==3,"file reopens panel once");
   Until(()=>running.Count==0);
   Check(((StackPanel)conversation.Children.OfType<Border>().Last().Child).Children.OfType<RichTextBox>().Any(),"text file link preview");
+  CheckFileCopy(file);
   Ack(file);
   mem.Items.Clear();mem.Items.AddRange(original);DrawCards();
  }
@@ -269,7 +297,7 @@ partial class Desk{
   var p=Example("行程备忘.pdf","sample.pdf",null,"p2");
   var t=Example("集合地点.txt",null,"我在东站南门等你。","p3");
   Until(()=>running.Count==0);
-  Insert(Payload(p,previews[p]));Insert(Payload(t,previews[t]));
+  Insert(DragPayload(p,previews[p]));Insert(DragPayload(t,previews[t]));
   var folders=new DataObject();folders.SetFileDropList(new System.Collections.Specialized.StringCollection{dir});
   Insert(folders);
   Check(items.Count==2&&items[1].Folder&&draft.Text==previews[t].Text,"drop and paste both types");
@@ -296,8 +324,7 @@ partial class Desk{
    var head=(DockPanel)((StackPanel)tile.Child).Children[0];
    Check(head.Children.OfType<TextBlock>().Select(x=>x.Text).SequenceEqual(new[]{item.When.ToLocalTime().ToString("HH:mm"),Kind(item.Name)}),"only type and time on file cards");
   }
-  var outgoingImage=((StackPanel)bubbles[3].Child).Children.OfType<Image>().Single();
-  Check(outgoingImage.ToolTip==null&&outgoingImage.Cursor==null,"sent image has no expand action");
+  CheckStaticThumbnail(outgoingFile);
   Check(outgoingFile.Device=="Studio-PC"&&!CanRead(outgoingFile)&&SameSource(outgoingFile),"outgoing file separated from inbox");
   selected="";ReplyTo(outgoingFile);Check(selected=="p1"&&draft.Text==previews[t].Text&&items.Count==2,"reply selects destination, preserves draft");
   // Let the image's initial DPI notification bubble to the real window
@@ -413,7 +440,7 @@ partial class Desk{
    Check(zip.GetEntry("示例资料/空目录/")!=null,"empty folder");
    using(var reader=new StreamReader(zip.GetEntry("示例资料/附件/中文 演示.txt").Open()))Check(reader.ReadToEnd()=="测试内容","exact zip contents");
   }
-  Insert(Payload(e,previews[e]));Check(items.Count==1&&items[0].File==e.File,"Windows forward");
+  Insert(DragPayload(e,previews[e]));Check(items.Count==1&&items[0].File==e.File,"Windows forward");
   Snapshot("06-receiver",(FrameworkElement)win.Content);
   RemoveItems(items.ToArray());selected="p1";draft.Text="已收到，回程见！";
   Send();Until(()=>!busy&&!checking);

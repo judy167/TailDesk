@@ -136,7 +136,7 @@ partial class Desk {
    var now=e.GetPosition(card);
    if(Math.Abs(now.X-begin.X)<SystemParameters.MinimumHorizontalDragDistance&&Math.Abs(now.Y-begin.Y)<SystemParameters.MinimumVerticalDragDistance)return;
    armed=false;
-   try{DragDrop.DoDragDrop(card,Payload(item,preview),DragDropEffects.Copy);}
+   try{DragDrop.DoDragDrop(card,DragPayload(item,preview),DragDropEffects.Copy);}
    catch{Note("无法拖动，文件可能已移动");}
    finally{Drag(false);}
   };

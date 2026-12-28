@@ -88,7 +88,7 @@ partial class Desk {
   button.Content=icon?(copied?"\uE73E":"\uE783"):button.ToolTip;
   await Task.Delay(1200);
   if(button.Tag!=token)return;
-  button.Content=icon?"\uE8C8":"复制";button.ToolTip=icon?"复制整条消息":"复制完整正文";button.Tag=null;
+  button.Content=icon?"\uE8C8":"复制";button.ToolTip=icon?"复制整条消息":"复制文件";button.Tag=null;
  }
  Button MessageCopyButton(string body){
   var button=new Button{Style=(Style)win.Resources["square"],Width=23,Height=22,Padding=new Thickness(0),

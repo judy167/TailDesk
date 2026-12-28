@@ -48,18 +48,27 @@ partial class Desk {
    return path.StartsWith(Path.GetFullPath(inbox).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
   }catch{return false;}
  }
- static DataObject Payload(Entry item,Preview p){
+ static DataObject FilePayload(Entry item){
+  if(!CanRead(item))throw new FileNotFoundException();
   var data=new DataObject();
-  if(p!=null&&p.CopyText&&!string.IsNullOrEmpty(p.Text))data.SetText(p.Text,TextDataFormat.UnicodeText);
-  else{
-   if(!CanRead(item))throw new FileNotFoundException();
-   data.SetFileDropList(new System.Collections.Specialized.StringCollection{item.File});
-  }
+  data.SetFileDropList(new System.Collections.Specialized.StringCollection{item.File});
   return data;
  }
- async void CopyCard(Entry item,Preview p,Button b){
+ // Dragging a plain-text preview into the editor keeps its existing text
+ // behavior. The card's Copy button always uses the Windows file list.
+ static DataObject DragPayload(Entry item,Preview p){
+  if(p==null||!p.CopyText||string.IsNullOrEmpty(p.Text))return FilePayload(item);
+  var data=new DataObject();data.SetText(p.Text,TextDataFormat.UnicodeText);
+  return data;
+ }
+ async void CopyCard(Entry item,Button b){
   try{
-   Clipboard.SetDataObject(Payload(item,p),true);
+   var data=FilePayload(item);
+#if TEST
+   if(testing)testFileCopy=data;
+   else
+#endif
+   Clipboard.SetDataObject(data,true);
    b.Content="已复制";b.FontSize=11;b.IsEnabled=false;await Task.Delay(1300);
    b.Content="复制";b.FontSize=12;b.IsEnabled=true;
   }catch{Note("无法复制，请确认文件仍在或稍后再试");}
@@ -91,13 +100,15 @@ partial class Desk {
   bool open=item.In&&expanded.Contains(item);
   bool folded=item.In&&!item.Pending&&!open;
   var kind=Kind(item.Name);
+  // Restoring actions on an acknowledged image must not widen the tile.
+  bool fullWidth=open&&kind!="图片"&&kind!="PDF";
   Preview p;bool got=previews.TryGetValue(item,out p);
   if(!item.Folder){
-   int width=Math.Min(972,(int)Math.Ceiling((open?324:232)*VisualTreeHelper.GetDpi(win).DpiScaleX));
+   int width=Math.Min(972,(int)Math.Ceiling((fullWidth?324:232)*VisualTreeHelper.GetDpi(win).DpiScaleX));
    if(!got||p!=null&&p.Image!=null&&p.RequestedWidth<width)Fetch(item,width);
   }
   var body=new StackPanel();
-  var bubble=new FileTile{Tag=item,Child=body,CornerRadius=new CornerRadius(16),
+  var bubble=new FileTile{Tag=item,Child=body,FullWidth=fullWidth,CornerRadius=new CornerRadius(16),
    BorderBrush=Color("#140F0810"),BorderThickness=new Thickness(1),
    Padding=Gap(10,9,10,9),Margin=Gap(0,0,0,8),Background=Brushes.White};
   bubble.Resources[SenderKey]=SenderColors(item).Ink;
@@ -109,11 +120,7 @@ partial class Desk {
   if(p!=null&&p.Image!=null){
    bubble.PreviewWeight=folded||kind=="PDF"?0:p.Image.PixelWidth>=p.Image.PixelHeight?3:2;
    var image=new Image{Source=p.Image,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,
-    MaxHeight=open?405:folded?62:kind=="PDF"?73.5:194,Margin=Gap(0,1,0,6)};
-   if(item.In){
-    image.Cursor=Cursors.Hand;image.ToolTip=open?"收起预览":"放大预览";
-    image.MouseLeftButtonUp+=(s,e)=>Expand(item);
-   }
+    MaxHeight=folded?62:kind=="PDF"?73.5:194,Margin=Gap(0,1,0,6)};
    body.Children.Add(image);
   }
   var name=Label(item.Name,13,"#282528",true);name.ToolTip=item.Name;
@@ -170,8 +177,8 @@ partial class Desk {
    ack.ToolTip="收起预览，保留文件和这条消息";actions.Children.Add(ack);
    var launch=Small("打开",()=>OpenEntry(item));launch.IsEnabled=got;launch.ToolTip="用默认应用打开";actions.Children.Add(launch);
    copy.Background=Color("#ECE8EA");copy.Foreground=Color("#272325");
-   copy.Click+=(s,e)=>{if(plain)CopyMessage(p.Text,copy);else CopyCard(item,p,copy);};
-   copy.ToolTip=plain?"复制完整正文":"复制文件";copy.IsEnabled=got;actions.Children.Add(copy);
+   copy.Click+=(s,e)=>CopyCard(item,copy);
+   copy.ToolTip="复制文件";copy.IsEnabled=got;actions.Children.Add(copy);
    if(got)AttachDrag(bubble,item,p);
   }else{
    actions.Children.Add(Small("定位",()=>Explore(item.File)));

@@ -42,7 +42,7 @@ partial class Desk {
  }
  Mosaic conversation;
  void InitConversation(){
-  conversation=new Mosaic(expanded);
+  conversation=new Mosaic();
   S("Cards").Children.Add(conversation);
   Click("Earlier",LoadEarlier);Click("Latest",ToLatest);
   T("LogName").MouseLeftButtonUp+=(s,e)=>{

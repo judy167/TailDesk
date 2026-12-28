@@ -136,10 +136,10 @@ partial class Desk {
 #if NO_DESKTOP_PDF
   Check(previews[paper].Image==null&&CanRead(paper),"PDF file usable without the desktop renderer");
 #else
-  Check(previews[paper].Image!=null,"OS PDF page");
+  Check(previews[paper].Image!=null,"OS PDF page");CheckStaticThumbnail(paper);
 #endif
-  Check(previews[note].CopyText&&Payload(note,previews[note]).GetText()=="周四下午 3 点，在二楼会议室见。","Unicode copy payload");
-  Check(Payload(paper,previews[paper]).GetFileDropList()[0]==paper.File,"file clipboard payload");
+  Check(previews[note].CopyText&&DragPayload(note,previews[note]).GetText()=="周四下午 3 点，在二楼会议室见。","Unicode copy payload");
+  Check(DragPayload(paper,previews[paper]).GetFileDropList()[0]==paper.File,"file clipboard payload");
   Check(win.Topmost,"receipt pin");
   win.UpdateLayout();Snapshot("02-cards",(FrameworkElement)win.Content);
   var files=conversation.Children.OfType<Border>().ToArray();
@@ -158,6 +158,10 @@ partial class Desk {
   var pic=Example("封面.png","sample.png",null);
   var big=Example("长消息.txt",null,string.Concat(Enumerable.Repeat("请看附件中的第二页，周三前确认。",35)));
   Until(()=>running.Count==0);Check(previews[pic].Image!=null,"image");
+  CheckStaticThumbnail(pic);
+  Ack(pic);CheckStaticThumbnail(pic);
+  Expand(pic);CheckStaticThumbnail(pic);
+  Check(DragPayload(pic,previews[pic]).GetFileDropList()[0]==pic.File,"received thumbnail keeps its drag payload");
   Expand(big);win.UpdateLayout();Snapshot("long",(FrameworkElement)win.Content);
   for(int i=0;i<10;i++)Example("note"+i+".txt",null,"已收到第 "+i+" 组数据。");
   Until(()=>running.Count==0);win.UpdateLayout();
