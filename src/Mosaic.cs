@@ -5,6 +5,7 @@ using System.Windows.Controls;
 sealed class FileTile:Border {
  public int PreviewWeight;
  public bool FullWidth;
+ public Border SenderBadge;
 }
 
 // Each uninterrupted group of files has two independent column bottoms.

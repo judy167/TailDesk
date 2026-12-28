@@ -125,7 +125,7 @@ partial class Desk {
   }
   var name=Label(item.Name,13,"#282528",true);name.ToolTip=item.Name;
   name.TextWrapping=TextWrapping.Wrap;name.MaxHeight=40;body.Children.Add(name);
-  var size=Label(Size(item.Size),11,"#686166");size.Margin=Gap(0,3,0,3);body.Children.Add(size);
+  var info=FileDetails(bubble,item);
   if(folded){
    name.ToolTip=item.Name+" · 点击展开文件";name.Background=Brushes.Transparent;name.Cursor=Cursors.Hand;
    name.MouseLeftButtonUp+=(s,e)=>Expand(item);
@@ -136,7 +136,7 @@ partial class Desk {
     summary.MouseLeftButtonUp+=(s,e)=>Expand(item);body.Children.Add(summary);
     bubble.PreviewWeight=1;
    }
-   return bubble;
+   body.Children.Add(info);return bubble;
   }
   name.Cursor=Cursors.Hand;name.ToolTip=item.Name+"\n在资源管理器中定位";
   name.MouseLeftButtonUp+=(s,e)=>Explore(item.File);
@@ -170,10 +170,10 @@ partial class Desk {
     more.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(more);
    }
   }
+  body.Children.Add(info);
   var actions=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=Gap(-2,4,-2,-2)};
   if(item.In){
-   var ack=Small(item.Pending?"收到":"收起",()=>Ack(item));
-   ack.Background=Color("#2F2A2E");ack.Foreground=Brushes.White;
+   var ack=PrimaryFileButton(item.Pending?"收到":"收起",()=>Ack(item));
    ack.ToolTip="收起预览，保留文件和这条消息";actions.Children.Add(ack);
    var launch=Small("打开",()=>OpenEntry(item));launch.IsEnabled=got;launch.ToolTip="用默认应用打开";actions.Children.Add(launch);
    copy.Background=Color("#ECE8EA");copy.Foreground=Color("#272325");
@@ -181,7 +181,7 @@ partial class Desk {
    copy.ToolTip="复制文件";copy.IsEnabled=got;actions.Children.Add(copy);
    if(got)AttachDrag(bubble,item,p);
   }else{
-   actions.Children.Add(Small("定位",()=>Explore(item.File)));
+   actions.Children.Add(PrimaryFileButton("定位",()=>Explore(item.File)));
    var reuse=Small("再次添加",()=>Reuse(item));reuse.ToolTip=item.Folder?"添加原文件夹，发送时重新打包":"把原文件加入输入框";
    actions.Children.Add(reuse);
   }

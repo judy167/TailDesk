@@ -30,7 +30,7 @@ class Peer {
 class State { public string BackendState; public Peer Self; public Dictionary<string,Peer> Peer; }
 class Part { public string ID,Name,PartialPath,FinalPath,Started,PeerID; public long Sent,DeclaredSize,Received; public bool Done,Finished; }
 class Notice { public Part[] IncomingFiles,OutgoingFiles; }
-class Entry {public string Name,File,Device,DeviceId,ColorHint,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending,Folder; public long Size;}
+class Entry {public string Name,File,Device,DeviceId,ColorHint,SenderName,SenderOS,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending,Folder; public long Size;}
 class Item {
  public Guid Token;
  public string Name,File,TempDir;
@@ -208,6 +208,7 @@ partial class Desk {
  void Load(State state){
   ready=state!=null&&state.BackendState=="Running"&&state.Self!=null;
   Toggle();
+  if(ready&&!string.IsNullOrWhiteSpace(state.Self.Name))localName=state.Self.Name;
   peers=ready&&state.Peer!=null?state.Peer.Values.Where(p=>p.ID!=null&&p.ID!=state.Self.ID).OrderByDescending(p=>p.Ready).ThenByDescending(p=>p.Online).ThenBy(p=>p.Name).ToList():new List<Peer>();
   int assigned=mem.DeviceColors.Count;
   foreach(var p in peers.OrderBy(x=>x.ID,StringComparer.Ordinal))ColorSlot(p.ID);
@@ -217,7 +218,7 @@ partial class Desk {
   if(!busy&&!peers.Any(p=>p.ID==selected&&p.Ready))selected="";
   if(!busy&&initial&&selected==""&&peers.Count(p=>p.Ready)==1)selected=peers.First(p=>p.Ready).ID;
   if(ready)initial=false;
-  var hash=string.Join("|",peers.Select(p=>p.ID+p.Name+p.OS+p.IP+p.Online+p.TaildropTarget))+ready+selected+busy;
+  var hash=localName+string.Join("|",peers.Select(p=>p.ID+p.Name+p.OS+p.IP+p.Online+p.TaildropTarget))+ready+selected+busy;
   if(lastPeers!=hash){DrawPeers();RefreshTints();lastPeers=hash;}
   if(!busy)Footer();
  }
@@ -230,6 +231,7 @@ partial class Desk {
   panel.Children.Add(Icon(glyph,fg,bg,34));
   if(click!=null){
    var b=new Button{Content=action,ToolTip=tip,VerticalAlignment=VerticalAlignment.Center,Padding=Gap(9,5,9,5),FontSize=13,Foreground=Color("#605759"),IsEnabled=enabled,Margin=Gap(8,0,0,0)};
+   if(action=="定位"){b.Background=Color("#2F2A2E");b.Foreground=Brushes.White;}
    b.Click+=(s,e)=>click();DockPanel.SetDock(b,Dock.Right);panel.Children.Add(b);
   }
   var center=new StackPanel{VerticalAlignment=VerticalAlignment.Center};

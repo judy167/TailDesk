@@ -64,28 +64,33 @@ partial class Desk {
  }
  Palette SenderColors(Entry item){
   if(!item.In)return localColors;
-  if(!string.IsNullOrWhiteSpace(item.DeviceId))return DeviceColors(item.DeviceId);
-  if(item.Body==null&&!string.IsNullOrEmpty(item.ColorHint))return DeviceColors(item.ColorHint);
+  return DeviceColors(DisplaySenderId(item));
+ }
+ string DisplaySenderId(Entry item){
+  if(!item.In)return null;
+  if(!string.IsNullOrWhiteSpace(item.DeviceId))return item.DeviceId;
+  if(item.Body==null&&!string.IsNullOrEmpty(item.ColorHint))return item.ColorHint;
   // Older direct text receipts include the stable peer ID before the GUID.
   string key=item.EntryId;
   Guid token;
   if(item.Body!=null&&key!=null&&key.Length>33&&key[key.Length-33]=='-'&&
      Guid.TryParseExact(key.Substring(key.Length-32),"N",out token))
-   return DeviceColors(key.Substring(0,key.Length-33));
+   return key.Substring(0,key.Length-33);
   // Legacy names are only a visual hint. Never change reply routing or
   // assign a sender to an unlabelled file based on the selected peer.
   if(!string.IsNullOrWhiteSpace(item.Device)){
    var matches=peers.Where(p=>string.Equals(p.Name,item.Device,StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
-   if(matches.Length==1)return DeviceColors(matches[0].ID);
+   if(matches.Length==1)return matches[0].ID;
   }
-  return unknownColors;
+  return null;
  }
  void RefreshTints(){
   if(!win.IsVisible)return;
   var rows=history?S("History").Children:conversation.Children;
   foreach(var tile in rows.OfType<Border>()){
    var item=tile.Tag as Entry;
-   if(item!=null&&string.IsNullOrEmpty(item.DeviceId)){
+   if(item!=null){
+    if(tile is FileTile)PaintSender((FileTile)tile,item);
     if(item.Body==null)tile.Resources[SenderKey]=SenderColors(item).Ink;
     else tile.Background=SenderColors(item).Tint;
    }

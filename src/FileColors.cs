@@ -72,7 +72,7 @@ partial class Desk {
   if(item==null||!string.IsNullOrEmpty(item.DeviceId))return;
   string hint=match.Conflict?null:match.PeerId;
   if(item.ColorHint==hint)return;
-  item.ColorHint=hint;
+  item.ColorHint=hint;item.SenderName=item.SenderOS=null;RememberSender(item);
   if(mem.Items.Contains(item)){Save();RefreshTints();}
  }
 }

@@ -28,6 +28,7 @@ partial class Desk {
   return "其他";
  }
  FileSystemWatcher downloads;
+ readonly Dictionary<string,string> renamedFrom=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,DateTime> arrivals=new Dictionary<string,DateTime>(StringComparer.OrdinalIgnoreCase);
  void ObserveFolder(){
   try{
@@ -36,10 +37,18 @@ partial class Desk {
   }catch{}
  }
  void Track(object sender,FileSystemEventArgs e){
+  if(string.IsNullOrEmpty(e.Name))return;
   lock(arrivals){
    var now=DateTime.UtcNow;
-   foreach(var k in arrivals.Where(x=>(now-x.Value).TotalSeconds>90).Select(x=>x.Key).ToList())arrivals.Remove(k);
-   if(arrivals.Count>1024)arrivals.Clear();arrivals[e.Name]=now;
+   foreach(var k in arrivals.Where(x=>(now-x.Value).TotalSeconds>90).Select(x=>x.Key).ToList()){
+    arrivals.Remove(k);renamedFrom.Remove(k);
+   }
+   if(arrivals.Count>1024){arrivals.Clear();renamedFrom.Clear();}
+   arrivals[e.Name]=now;
+   var move=e as RenamedEventArgs;
+   if(move!=null&&move.OldName!=null&&move.OldName.EndsWith(".partial",StringComparison.Ordinal))
+    renamedFrom[e.Name]=move.OldName;
+   else renamedFrom.Remove(e.Name);
   }
  }
  static bool Plain(string name){return !string.IsNullOrWhiteSpace(name)&&name==name.Trim()&&name!="."&&name!=".."&&!name.EndsWith(".")&&name.IndexOfAny(Path.GetInvalidFileNameChars())<0&&!Regex.IsMatch(name,@"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)",RegexOptions.IgnoreCase);}
@@ -103,6 +112,19 @@ partial class Desk {
    return Regex.IsMatch(id,@"\A[A-Za-z0-9_-]{1,128}\z")?id:null;
   }catch(ArgumentException){return null;}
  }
+ // Some completion events omit the partial path. Accept a local rename
+ // only for the exact matched download and a known peer, for display only.
+ string RenameHint(string original,string downloaded,DateTime started){
+  if(string.IsNullOrEmpty(downloaded)||!Related(downloaded,original))return null;
+  DateTime seenAt;string oldName;
+  lock(arrivals){
+   if(!arrivals.TryGetValue(downloaded,out seenAt)||seenAt<started.AddSeconds(-6)||
+      !renamedFrom.TryGetValue(downloaded,out oldName))return null;
+   renamedFrom.Remove(downloaded);
+  }
+  string id=SenderId(new Part{Name=original,PartialPath=oldName});
+  return !string.IsNullOrEmpty(id)&&peers.Any(p=>p.ID==id)?id:null;
+ }
  string DeviceName(string id){
   var peer=string.IsNullOrEmpty(id)?null:peers.FirstOrDefault(x=>x.ID==id);
   return peer==null?null:peer.Name;
@@ -113,6 +135,7 @@ partial class Desk {
    item.Device=DeviceName(item.DeviceId);
    if(!string.IsNullOrEmpty(item.Device))changed=true;
   }
+  foreach(var item in mem.Items)changed|=RememberSender(item);
   if(!changed)return;
   Save();
   if(win.IsVisible){if(history)DrawLog();else DrawCards();}
@@ -120,7 +143,7 @@ partial class Desk {
  int archiving;
  async void Receive(Part f){
   if(!Plain(f.Name))return;
-  var start=DateTime.UtcNow;string path=null;bool archived=false;
+  var start=DateTime.UtcNow;string path=null,downloaded=null;bool archived=false;
   archiving++;
   try{
    await Task.Run(()=>{
@@ -128,7 +151,7 @@ partial class Desk {
     for(int i=0;i<(testing?8:60)&&!exit;i++){
      try{
       var src=Candidate(f,start);
-      if(src!=null){path=src;path=ArchiveFile(src);archived=true;return;}
+      if(src!=null){path=src;downloaded=Path.GetFileName(src);path=ArchiveFile(src);archived=true;return;}
      }catch(IOException){}catch(UnauthorizedAccessException){}catch{break;}
      Thread.Sleep(testing?40:350);
     }
@@ -144,7 +167,7 @@ partial class Desk {
    var sender=SenderId(f);
    var receipt=new Entry{Name=name,File=path,Size=bytes,When=DateTime.Now,In=true,Ok=archived,Message=message,
     DeviceId=sender,Device=DeviceName(sender)};
-   MatchFileColor(FileKey(f.Name,bytes),sender,receipt);
+   MatchFileColor(FileKey(f.Name,bytes),sender??RenameHint(f.Name,downloaded,start),receipt);
    Record(receipt);
   }finally{archiving--;}
  }

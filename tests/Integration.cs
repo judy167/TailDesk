@@ -33,7 +33,7 @@ partial class Desk{
   for(int i=0;i<buttons.Length;i++){
    var button=buttons[i];var peer=peers[i];
    var panel=(DockPanel)button.Content;
-   Check(button.Background==DeviceColors(peer.ID).Tint&&button.BorderThickness.Left==(selected==peer.ID?2:1),"selection preserves peer tint");
+   Check(button.Background==DeviceColors(peer.ID).Tint&&button.BorderThickness.Left==0&&panel.Children.OfType<Border>().Count()==(selected==peer.ID?1:0),"selection preserves peer tint");
    var ink=PhoneLabel(peer)==null?panel.Children.OfType<System.Windows.Shapes.Path>().Single().Stroke:panel.Children.OfType<TextBlock>().Single().Foreground;
    Check(ink==DeviceColors(peer.ID).Ink,"device icon or label matches file type and text");
    double left=button.TranslatePoint(new Point(),strip).X;
@@ -42,7 +42,7 @@ partial class Desk{
    var dot=panel.Children.OfType<System.Windows.Shapes.Ellipse>().Single();
    Check((dot.Fill.ToString()=="#FFDA424B")==!peer.Online,"device status dot");
    if(peer.ID=="p1")Check(panel.Children.OfType<System.Windows.Shapes.Path>().Count()==1&&!panel.Children.OfType<TextBlock>().Any(),"desktop icon only");
-   else Check(panel.Children.OfType<TextBlock>().Single().Text==(peer.ID=="p2"?"iOS":"安卓")&&panel.Children.Count==2,"phone platform only");
+   else Check(panel.Children.OfType<TextBlock>().Single().Text==(peer.ID=="p2"?"iOS":"安卓")&&panel.Children.Count==(selected==peer.ID?3:2),"phone platform only");
   }
  }
  void TestDisplayScaling(){
@@ -137,6 +137,30 @@ partial class Desk{
   Insert(testFileCopy);
   Check(items.Count==count+1&&items.Last().File==file.File&&draft.Text==body&&!busy,"paste as attachment, not message");
   RemoveItems(new[]{items.Last()});
+ }
+ void CheckDetails(FileTile tile,string platform,string sender){
+  win.UpdateLayout();
+  var item=(Entry)tile.Tag;
+  var body=(StackPanel)tile.Child;
+  var line=(DockPanel)tile.SenderBadge.Parent;
+  var size=line.Children.OfType<TextBlock>().Single();
+  var badge=tile.SenderBadge;
+  Check(size.Text.EndsWith(" KB")&&badge.ToolTip.ToString().Contains(sender),"file size and sender tooltip "+platform);
+  int position=body.Children.IndexOf(line);
+  var buttons=body.Children.OfType<UniformGrid>().SingleOrDefault();
+  Check(position==body.Children.Count-(buttons==null?1:2),"details last, before file actions");
+  Check(badge.TranslatePoint(new Point(badge.ActualWidth,0),line).X>=line.ActualWidth-1&&size.TranslatePoint(new Point(),line).X<1,"size left sender right");
+  if(platform=="PC"){
+   var icon=badge.Child as System.Windows.Shapes.Path;
+   Check(icon!=null&&icon.Stroke==DisplayedInk(tile),"desktop icon and type share sender color");
+  }else{
+   var phone=badge.Child as TextBlock;
+   Check(phone!=null&&phone.Text==platform&&phone.Foreground==DisplayedInk(tile),"mobile label and type share sender color");
+  }
+  if(!item.In){
+   var locate=buttons.Children.OfType<Button>().Single(b=>Equals(b.Content,"定位"));
+   Check(locate.Background.ToString()=="#FF2F2A2E"&&locate.Foreground==System.Windows.Media.Brushes.White,"locate matches receipt button");
+  }
  }
  void CheckStaticThumbnail(Entry item){
   win.UpdateLayout();
@@ -282,6 +306,11 @@ partial class Desk{
   Check(SenderId(new Part{Name="test.a.png",PartialPath=@"C:\temp\test.a.png.n12345CNTRL.partial"})=="n12345CNTRL","Taildrop stable sender id");
   Check(SenderId(new Part{Name="test.a.png",PartialPath="test.a.png.partial"})==null&&SenderId(new Part{Name="test.a.png",PartialPath="test.png.p1.partial"})==null,"unattributed transfers never guessed");
   Check(CardTime(new Entry{In=true},"#70696D").ToolTip==null,"no reply action on unidentified sender");
+  var now=DateTime.UtcNow;
+  Track(null,new RenamedEventArgs(WatcherChangeTypes.Renamed,folder,"demo (1).jpg","demo.jpg.p1.partial"));
+  Check(RenameHint("demo.jpg","demo (1).jpg",now)=="p1"&&RenameHint("demo.jpg","demo (1).jpg",now)==null,"exact rename hint consumed once");
+  Track(null,new RenamedEventArgs(WatcherChangeTypes.Renamed,folder,"demo.jpg","demo.jpg.unlisted.partial"));
+  Check(RenameHint("demo.jpg","demo.jpg",now)==null,"unknown sender never guessed from renamed file");
   TestPaste();
   items.Clear();draft.Clear();DrawQueue();lastNote="";
   Check(PeerUpdate("{\"PeerChangedPatch\":[{\"Online\":true}]}")&&!PeerUpdate("{\"PeerChangedPatch\":[{\"Endpoints\":[]}]}"),"event filter");
@@ -324,6 +353,21 @@ partial class Desk{
    var head=(DockPanel)((StackPanel)tile.Child).Children[0];
    Check(head.Children.OfType<TextBlock>().Select(x=>x.Text).SequenceEqual(new[]{item.When.ToLocalTime().ToString("HH:mm"),Kind(item.Name)}),"only type and time on file cards");
   }
+  var ambiguous=(FileTile)bubbles[5];
+  string savedId=p.DeviceId,savedName=p.Device;
+  p.DeviceId=p.Device=null;
+  RefreshTints();CheckDetails(ambiguous,"未知","未记录");
+  Check(DisplayedInk(ambiguous)==unknownColors.Ink,"no target-based guess");
+  var token=FileKey(p.Name,p.Size);
+  MatchFileColor(token,null,p);MatchFileColor(token,"p2",null);
+  CheckDetails(ambiguous,"iOS","iPhone");
+  Check(p.DeviceId==null&&DisplayedInk(ambiguous)==DeviceColors("p2").Ink,"late sender colors both labels without changing reply routing");
+  MatchFileColor(token,"p1",null);CheckDetails(ambiguous,"未知","未记录");
+  p.DeviceId=savedId;p.Device=savedName;RefreshTints();
+  CheckDetails((FileTile)bubbles[5],"iOS","iPhone");
+  CheckDetails((FileTile)bubbles[4],"安卓","Phone");
+  CheckDetails((FileTile)bubbles[3],"PC","本机");
+  CheckDetails((FileTile)bubbles[2],"PC","Studio-PC");
   CheckStaticThumbnail(outgoingFile);
   Check(outgoingFile.Device=="Studio-PC"&&!CanRead(outgoingFile)&&SameSource(outgoingFile),"outgoing file separated from inbox");
   selected="";ReplyTo(outgoingFile);Check(selected=="p1"&&draft.Text==previews[t].Text&&items.Count==2,"reply selects destination, preserves draft");

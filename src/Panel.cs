@@ -124,8 +124,11 @@ partial class Desk {
   if(action!=null)b.Click+=(s,e)=>action();return b;
  }
  static string PhoneLabel(Peer p){
-  if(string.Equals(p.OS,"android",StringComparison.OrdinalIgnoreCase))return "安卓";
-  if(string.Equals(p.OS,"ios",StringComparison.OrdinalIgnoreCase))return "iOS";
+  return PhonePlatform(p.OS);
+ }
+ static string PhonePlatform(string os){
+  if(string.Equals(os,"android",StringComparison.OrdinalIgnoreCase))return "安卓";
+  if(string.Equals(os,"ios",StringComparison.OrdinalIgnoreCase))return "iOS";
   return null;
  }
  void DrawPeers(){
@@ -137,19 +140,20 @@ partial class Desk {
    bool chosen=p.ID==selected;
    var phone=PhoneLabel(p);var palette=DeviceColors(p.ID);
    string state=p.Ready?"在线":p.Online?"不可用":"离线";
-   var b=new Button{Height=32,Width=phone==null?54:62,Padding=Gap(0,0,0,0),Margin=Gap(0,0,5,0),
+   var b=new Button{Height=32,Width=(phone==null?54:62)+(chosen?17:0),Padding=Gap(0,0,0,0),Margin=Gap(0,0,5,0),
     HorizontalContentAlignment=HorizontalAlignment.Center,Background=palette.Tint,
-    BorderThickness=new Thickness(chosen?2:1),BorderBrush=Color(chosen?"#38343D":"#150D1120"),
+    BorderThickness=new Thickness(0),
     ToolTip=p.Name+" · "+p.OS+" · "+state+(p.Ready?" · "+p.IP:"")};
    ToolTipService.SetInitialShowDelay(b,180);
    var ink=palette.Ink;
-   var pan=new DockPanel();
+   var pan=new DockPanel{LastChildFill=false};
    pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?"#178550":"#DA424B")});
    if(phone!=null){var label=Label(phone,12,"#59565E",chosen);label.Foreground=ink;pan.Children.Add(label);}
-   else pan.Children.Add(new System.Windows.Shapes.Path{
-    Width=18,Height=16,VerticalAlignment=VerticalAlignment.Center,Stroke=ink,StrokeThickness=1.5,
-    StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
-    Data=Geometry.Parse("M3,1 H15 Q17,1 17,3 V10 Q17,12 15,12 H3 Q1,12 1,10 V3 Q1,1 3,1 Z M9,12 V15 M5,15 H13")});
+   else pan.Children.Add(MonitorIcon(ink,18));
+   if(chosen)pan.Children.Add(new Border{Margin=Gap(5,0,0,0),VerticalAlignment=VerticalAlignment.Center,
+    Child=new System.Windows.Shapes.Path{Width=12,Height=12,Stroke=ink,StrokeThickness=1.8,
+     StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,
+     Data=Geometry.Parse("M1.5,6 L4.5,9 L10.5,2.5")}});
    b.Content=pan;
    System.Windows.Automation.AutomationProperties.SetName(b,p.Name+" "+state+(chosen?" 已选择":""));
    b.Click+=(s,e)=>{if(busy||!p.Ready)return;selected=p.ID;lastNote="";DrawPeers();Footer();};
@@ -207,7 +211,7 @@ partial class Desk {
   if(entry.Ok&&entry.Body==null&&!string.IsNullOrEmpty(entry.File))availableFiles.Add(entry);
   foreach(var old in mem.Items.Where(x=>!x.Pending).Skip(200).ToArray())mem.Items.Remove(old);
   TrimPreviews();
-  ColorSlot(entry.DeviceId);
+  ColorSlot(entry.DeviceId);RememberSender(entry);
   bool saved=Save();
   if(!saved&&entry.Body!=null){mem.Items.Remove(entry);return false;}
   if(entry.In&&!exit&&!win.IsVisible){

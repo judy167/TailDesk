@@ -154,6 +154,7 @@ partial class Desk {
   Check(wide.ActualWidth>=conversation.ActualWidth-1,"expanded preview spans both columns");
   Ack(note);Check(!note.Pending&&File.Exists(note.File)&&win.Topmost,"ack keeps file and pin");
   var compact=conversation.Children.OfType<FileTile>().Single(b=>b.Tag==note);
+  CheckDetails(compact,"PC","Studio-PC");
   Check(((StackPanel)compact.Child).Children.OfType<TextBlock>().Any(x=>x.Text.Contains("周四下午")),"acknowledged file keeps a short excerpt");
   var pic=Example("封面.png","sample.png",null);
   var big=Example("长消息.txt",null,string.Concat(Enumerable.Repeat("请看附件中的第二页，周三前确认。",35)));
@@ -166,6 +167,10 @@ partial class Desk {
   for(int i=0;i<10;i++)Example("note"+i+".txt",null,"已收到第 "+i+" 组数据。");
   Until(()=>running.Count==0);win.UpdateLayout();
   Check(win.ActualHeight<=win.MaxHeight+1&&Get<ScrollViewer>("Flow").ScrollableHeight>0,"overflow");
+  var scroll=Get<ScrollViewer>("Flow");
+  var scrollbar=(System.Windows.Controls.Primitives.ScrollBar)scroll.Template.FindName("PART_VerticalScrollBar",scroll);
+  var grip=(System.Windows.Controls.Primitives.Thumb)scrollbar.Template.FindName("grip",scrollbar);
+  Check(grip!=null&&grip.ActualHeight>0&&grip.ActualWidth>=9&&((Border)grip.Template.FindName("rail",grip)).Width<=3,"thin vertical thumb retains drag area");
   Snapshot("03-overflow",(FrameworkElement)win.Content);
   var flow=Get<ScrollViewer>("Flow");
   Until(()=>flow.ScrollableHeight-flow.VerticalOffset<2);
