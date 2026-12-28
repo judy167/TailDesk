@@ -90,6 +90,53 @@ partial class Desk{
   Check(mem.Items.Any(x=>x.Folder&&x.Ok&&!x.In&&x.Name=="mixed.zip")&&mem.Items.Any(x=>!x.In&&x.Ok&&x.File==null&&x.Name.EndsWith(".png")),"sent ZIP and screenshot retained as messages");
   RemoveItems(items.ToArray());draft.Clear();Check(temporary.Count==0,"temporary cleanup");
  }
+ void TestProgress(Peer peer,Item file){
+  var bar=Get<ProgressBar>("Progress");
+  sendLabel="1/1  ·  "+peer.Name;
+  StartProgress(file,peer);
+  Check(!bar.IsIndeterminate&&bar.Value==0&&T("Percent").Text=="0%","stationary until bytes are reported");
+  var update=new Part{ID="active",PeerID=peer.ID,Name=Uri.EscapeDataString(file.Name),Sent=6,Started=DateTime.UtcNow.ToString("o")};
+  Handle(new Notice{OutgoingFiles=new[]{update}});
+  Check(Math.Abs(bar.Value-50)<.01&&T("Percent").Text=="50%"&&T("Info").Text.EndsWith(peer.Name),"escaped file name and independent labels");
+  update.ID="another";update.Sent=11;Handle(new Notice{OutgoingFiles=new[]{update}});
+  update.ID="active";update.Sent=2;Handle(new Notice{OutgoingFiles=new[]{update}});
+  Check(bar.Value==50,"concurrent or older samples cannot advance or rewind the bar");
+  ResetProgress();
+  const long mb=1024*1024;
+  var sample=new Item{Name="旅行素材 + 100%.zip",Size=100*mb,File=file.File};
+  items[0]=current=sample;busy=true;B("Send").Content="\uE71A";draft.IsEnabled=false;DrawQueue();
+  StartProgress(sample,peer);
+  update.Name=Uri.EscapeDataString(sample.Name);update.Sent=40*mb;
+  update.Started=DateTime.UtcNow.AddMinutes(-5).ToString("o");
+  Check(!meter.Update(new[]{update},1),"old same-name transfer ignored");
+  update.Started=DateTime.UtcNow.ToString("o");
+  meter.Update(new[]{update},2);update.Sent=64*mb;meter.Update(new[]{update},4);PaintProgress();
+  Check(meter.Speed(4)==12*mb&&meter.Speed(7)==0&&T("Speed").Text=="12 MB/s","recent byte delta, stalled rate");
+  win.UpdateLayout();
+  var indicator=(FrameworkElement)bar.Template.FindName("PART_Indicator",bar);
+  Check(Math.Abs(indicator.ActualWidth/bar.ActualWidth-.64)<.01&&!bar.IsIndeterminate,"physical fill matches bytes");
+  Check(T("Speed").TranslatePoint(new Point(T("Speed").ActualWidth,0),win).X>win.ActualWidth-40,"speed at right edge");
+  Snapshot("09-progress",(FrameworkElement)win.Content);
+  Note("正在发送 12/12  ·  A-very-long-destination-device-name");
+  win.UpdateLayout();
+  Check(T("Info").ActualWidth>80&&T("Speed").ActualWidth>=72&&T("Percent").ActualWidth>20,"long peer names leave space for stats");
+  update.Sent=100*mb;meter.Update(new[]{update},5);PaintProgress();
+  Check(bar.Value<100,"wait for CLI success");
+  CompleteProgress();Check(bar.Value==100&&T("Percent").Text=="100%","confirmed completion");
+  ResetProgress();Check(!progressTimer.IsEnabled&&bar.Visibility==Visibility.Collapsed,"timer stopped");
+  items[0]=file;busy=false;current=null;lastNote="";B("Send").Content="\uE74A";draft.IsEnabled=true;DrawQueue();
+ }
+ void TestWatchProgress(){
+  items.Clear();
+  string path=Path.Combine(root,"素材 + 进度.bin");
+  using(var file=File.Create(path))file.SetLength(1048576);
+  Add(new[]{path});Send();
+  Until(()=>!busy||T("Percent").Text=="75%");
+  Check(busy&&T("Speed").Text.EndsWith("/s")&&T("Info").Text.Contains("1/1"),"CLI progress via watch-ipn");
+  File.WriteAllText(Path.Combine(root,"finish-progress"),"ok");
+  Until(()=>!busy&&!checking);
+  Check(items.Count==0&&lastNote.StartsWith("已成功发送"),"short file completion");
+ }
  void TestFolderAccess(){
   var ui=Thread.CurrentThread.ManagedThreadId;
   var picker=RunPicker(()=>Thread.CurrentThread.ManagedThreadId!=ui&&Thread.CurrentThread.GetApartmentState()==ApartmentState.STA);

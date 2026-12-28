@@ -96,7 +96,9 @@ partial class Desk {
  void Tab(bool log){
   history=log;B("Clean").Content="清空记录";
   Get<Grid>("SendPane").Visibility=Vis(!log);Get<Border>("Zone").Visibility=Vis(!log);
-  if(log)T("Info").Visibility=Visibility.Collapsed;else if(!busy)Footer();
+  if(log)T("Info").Visibility=Visibility.Collapsed;
+  else if(!busy)Footer();
+  else{T("Info").Visibility=Vis(lastNote!="");if(meter!=null)PaintProgress();}
   B("Compose").Visibility=B("Clean").Visibility=Vis(log);
   S("History").Visibility=Vis(log);S("Cards").Visibility=Vis(!log);
   if(log){B("Latest").Visibility=Visibility.Collapsed;DrawLog();Get<ScrollViewer>("Flow").ScrollToTop();}
@@ -129,10 +131,12 @@ partial class Desk {
   }
  }
  void Note(string text){
+  if(meter!=null&&meter.Complete)ResetProgress();
   lastNote=text??"";T("Info").Text=lastNote;T("Info").ToolTip=lastNote;T("Info").Visibility=Vis(lastNote!="");
  }
  bool HasDraft(){return !string.IsNullOrWhiteSpace(draft.Text);}
  void Footer(){
+  if(meter!=null&&meter.Complete&&lastNote=="")ResetProgress();
   var p=peers.FirstOrDefault(x=>x.Ready&&x.ID==selected);
   bool exists=HasDraft()||items.Count>0;
   B("Send").IsEnabled=exists&&p!=null&&ready;

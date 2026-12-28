@@ -91,10 +91,28 @@
         </StackPanel>
        </DockPanel>
       </Border>
-      <ProgressBar Name="Progress" Height="3" Foreground="#AE4F60" BorderThickness="0" Margin="6,7,6,0" Visibility="Collapsed"/>
+      <ProgressBar Name="Progress" Height="3" Foreground="#AE4F60" Background="#1E70505A" BorderThickness="0"
+                   Margin="6,8,6,0" Visibility="Collapsed" IsIndeterminate="False" AutomationProperties.Name="当前文件发送进度">
+       <ProgressBar.Template>
+        <ControlTemplate TargetType="ProgressBar">
+         <Grid x:Name="PART_Track">
+          <Border Background="{TemplateBinding Background}" CornerRadius="1.5"/>
+          <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="{TemplateBinding Foreground}" CornerRadius="1.5"/>
+         </Grid>
+        </ControlTemplate>
+       </ProgressBar.Template>
+      </ProgressBar>
      </StackPanel>
     </Grid>
-    <TextBlock Name="Info" Margin="6,6,4,0" FontSize="12" Foreground="#625B60" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock Name="Info" Margin="6,6,4,0" FontSize="12" Foreground="#625B60" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
+     <StackPanel Name="TransferStats" Grid.Column="1" Orientation="Horizontal" Margin="6,6,6,0" Visibility="Collapsed"
+                 TextElement.FontSize="12" TextElement.Foreground="#514B50" Typography.NumeralAlignment="Tabular">
+      <TextBlock Name="Percent" FontWeight="DemiBold" Foreground="#943F50" TextAlignment="Right"/>
+      <TextBlock Name="Speed" MinWidth="72" Margin="7,0,0,0" TextAlignment="Right"/>
+     </StackPanel>
+    </Grid>
    </StackPanel>
   </Border>
   <Border Grid.Row="1" Style="{StaticResource shadow}" Margin="0,8,0,0" IsHitTestVisible="False" Visibility="{Binding Visibility, ElementName=Reader}"/>

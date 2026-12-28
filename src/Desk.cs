@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -29,7 +28,7 @@ class Peer {
  public bool Ready {get{return Online && TaildropTarget==1 && IP!="";}}
 }
 class State { public string BackendState; public Peer Self; public Dictionary<string,Peer> Peer; }
-class Part { public string Name,PartialPath,FinalPath,Started,PeerID; public long Sent,DeclaredSize,Received; public bool Done,Finished; }
+class Part { public string ID,Name,PartialPath,FinalPath,Started,PeerID; public long Sent,DeclaredSize,Received; public bool Done,Finished; }
 class Notice { public Part[] IncomingFiles,OutgoingFiles; }
 class Entry {public string Name,File,Device,DeviceId,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending,Folder; public long Size;}
 class Item {
@@ -68,8 +67,7 @@ partial class Desk {
  readonly object sync=new object();
  Item current;
  Peer destination;
- DateTime begin;
- long recent;
+ string sendLabel;
 
  [STAThread] public static int Main(string[] args) {
   if(args.Contains("--mcp")||args.Contains("--api"))return ApiClient(args.Contains("--mcp"));
@@ -267,11 +265,17 @@ partial class Desk {
   if(!System.Net.IPAddress.TryParse(peer.IP,out addr)||addr.AddressFamily!=System.Net.Sockets.AddressFamily.InterNetwork)throw new Exception("设备地址不可用");
   return "file cp "+(it.File==null?"--name="+Quote(it.Name)+" -":Quote(it.File))+" "+addr.ToString()+":";
  }
- void Stop(){cancel=true;stopping=true;B("Send").IsEnabled=false;Note("正在停止…");lock(sync){End(transfer);if(outbound!=null)outbound.Close();}}
+ void Stop(){cancel=true;stopping=true;ResetProgress();B("Send").IsEnabled=false;Note("正在停止…");lock(sync){End(transfer);if(outbound!=null)outbound.Close();}}
  string Copy(Item it,Peer peer){
   try{
-   if(it.File!=null&&!File.Exists(it.File))return "找不到源文件";
+   if(it.File!=null){
+    var source=new FileInfo(it.File);
+    if(!source.Exists)return "找不到源文件";
+    it.Size=source.Length;
+   }
    using(var p=Proc(Arguments(it,peer),it.Bytes!=null)){
+    // Start after compression, using the actual wire name (ZIP or mobile TXT).
+    if(win!=null)OnUi(()=>{if(!cancel&&!exit&&current!=null)StartProgress(it,peer);return true;});
     lock(sync){if(cancel||exit)return "已取消";p.Start();transfer=p;}
     try{
      var err=p.StandardError.ReadToEndAsync();p.BeginOutputReadLine();
@@ -299,7 +303,7 @@ partial class Desk {
   var batch=items.ToArray();
   noteVersion++;busy=true;cancel=false;stopping=false;lastNote="";
   B("Send").Content="\uE71A";B("Send").ToolTip="停止发送";B("Pick").IsEnabled=draft.IsEnabled=false;
-  var progress=Get<ProgressBar>("Progress");progress.Visibility=Visibility.Visible;progress.Value=0;progress.IsIndeterminate=true;
+  ResetProgress();
   int ok=0,bad=0,total=batch.Length;string error="";
   DrawQueue();Note("正在核对接收设备…");
   try{
@@ -307,9 +311,9 @@ partial class Desk {
    if(check==null||check.BackendState!="Running"||check.Peer==null||!check.Peer.Values.Any(x=>x.ID==destination.ID&&x.IP==destination.IP&&x.Ready)){lastNote="设备已离线或地址有变，请重新选择后再试";return;}
    foreach(var it in batch){
     if(cancel||exit)break;
-    current=it;recent=0;begin=DateTime.UtcNow;progress.Value=0;progress.IsIndeterminate=true;
-
-    Note((it.Folder?"正在压缩 ":"正在发送 ")+(ok+bad+1)+"/"+total+"  ·  "+destination.Name);DrawQueue();
+    current=it;ResetProgress();
+    sendLabel=(ok+bad+1)+"/"+total+"  ·  "+destination.Name;
+    Note((it.Folder?"正在压缩 ":"正在发送 ")+sendLabel);DrawQueue();
     string result=await Task.Run(()=>Transfer(it,destination));
     if(exit)return;
     if(result==null){items.Remove(it);marked.Remove(it);ReleaseTemp(it,false);ok++;}else if(!cancel){bad++;error=result;}
@@ -317,10 +321,11 @@ partial class Desk {
     current=null;
    }
    lastNote=cancel?"已停止，已发送 "+ok+" 项":(bad>0?"失败 "+bad+" 项 · "+error:"已成功发送 "+ok+" 项到 "+destination.Name);
-   if(!cancel&&bad==0)ClearSuccess(lastNote);
+   if(!cancel&&bad==0){CompleteProgress();ClearSuccess(lastNote);}
   }catch(Exception ex){lastNote="发送失败  ·  "+ex.GetBaseException().Message;}
   finally{
-   stopping=false;current=null;destination=null;progress.Visibility=Visibility.Collapsed;progress.IsIndeterminate=false;
+   if(meter!=null&&!meter.Complete)ResetProgress();
+   stopping=false;current=null;destination=null;
    var unsent=items.FirstOrDefault(x=>x.Bytes!=null);
    if(unsent!=null){
     items.Remove(unsent);retryText=unsent;draft.Text=Encoding.UTF8.GetString(unsent.Bytes);draft.CaretIndex=draft.Text.Length;
@@ -384,15 +389,7 @@ partial class Desk {
     Receive(f);
    }catch{}
   }
-  if(n.OutgoingFiles==null||current==null||destination==null||stopping)return;
-  foreach(var x in n.OutgoingFiles){
-   if(x.Finished||x.PeerID!=destination.ID||x.Name!=current.Name||x.Sent<=recent)continue;
-   DateTime stamp;
-   if(DateTime.TryParse(x.Started,CultureInfo.InvariantCulture,DateTimeStyles.AdjustToUniversal,out stamp)&&stamp.ToUniversalTime()<begin.AddSeconds(-2))continue;
-   recent=x.Sent;var pb=Get<ProgressBar>("Progress");pb.IsIndeterminate=current.Size<=0;
-   pb.Value=Math.Min(100,100.0*recent/Math.Max(1,current.Size));
-   Note(pb.Value.ToString("0")+"%   ·   "+Size(recent)+" / "+Size(current.Size)+"   ·   "+Size((long)(recent/Math.Max(0.2,(DateTime.UtcNow-begin).TotalSeconds)))+"/s");
-  }
+  if(meter!=null&&n.OutgoingFiles!=null&&!stopping&&meter.Update(n.OutgoingFiles))PaintProgress();
  }
 #if TEST
  void Snapshot(string name,FrameworkElement control){
@@ -422,9 +419,7 @@ partial class Desk {
   string sample=Path.Combine(root,"测试 文件 & 进度.txt");File.WriteAllText(sample,"测试内容");Add(new[]{sample,sample});Check(items.Count==1&&B("Send").IsEnabled,"queue");
   Check(Arguments(items[0],a)=="file cp \""+sample+"\" 100.64.0.10:","quote");
   Check(Arguments(new Item{Name="文字.txt",Bytes=new byte[0]},a)=="file cp --name=\"文字.txt\" - 100.64.0.10:","stdin");
-  current=items[0];destination=a;begin=DateTime.UtcNow;
-  Handle(new Notice{OutgoingFiles=new[]{new Part{PeerID=a.ID,Name=current.Name,Sent=6}}});Check(Math.Abs(Get<ProgressBar>("Progress").Value-50)<.01,"progress");
-  current=null;destination=null;
+  TestProgress(a,items[0]);
   var inbound=Json().Deserialize<Notice>("{\"IncomingFiles\":[{\"Name\":\"演示文件.txt\",\"Done\":false,\"Received\":12,\"Started\":\"2026-12-28T05:00:00Z\"}]}");
   Handle(inbound);Check(mem.Items.Count==0,"partial file ignored");
   string source=Path.Combine(folder,"演示文件 (1).txt");
@@ -455,10 +450,12 @@ partial class Desk {
   items.Clear();Add(new[]{Path.Combine(root,"Main.xaml")});Send();Until(()=>transfer!=null);
   Stop();Until(()=>!busy&&!checking);
   Check(items.Count==1&&mem.Items[0].Message=="已取消","cancel");
+  Check(meter==null&&S("TransferStats").Visibility==Visibility.Collapsed,"no stale progress after cancel");
   watching=false;
   var th=new Thread(Watch){IsBackground=true};th.Start();
   Until(()=>watching&&mem.Items[0].In&&mem.Items[0].Name.StartsWith("样例"));
   Check(mem.Items[0].In&&mem.Items[0].Size==8&&mem.Items[0].Ok&&File.Exists(mem.Items[0].File),"monitor");
+  TestWatchProgress();
   TestCards();
   TestRelease();
   Shutdown();th.Join(1500);

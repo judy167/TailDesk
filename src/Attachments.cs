@@ -72,11 +72,11 @@ partial class Desk {
   if(testing)baseDir=root;
   return Path.Combine(baseDir,"zip-work");
  }
- string Pack(Item it,string dest){
+ void Pack(Item it,string dest){
   string top=Path.GetFullPath(it.File).TrimEnd('\\');
   string prefix=top+"\\";
   if(Path.GetFullPath(dest).StartsWith(prefix,StringComparison.OrdinalIgnoreCase))throw new IOException("请单独选择子文件夹，压缩目录包含工作区");
-  int count=0;byte[] buffer=new byte[131072];
+  byte[] buffer=new byte[131072];
   using(var raw=new FileStream(dest,FileMode.CreateNew,FileAccess.Write,FileShare.None,131072))
   using(var archive=new ZipArchive(raw,ZipArchiveMode.Create,false,Encoding.UTF8)){
    var dirs=new Stack<string>();dirs.Push(top);
@@ -97,12 +97,10 @@ partial class Desk {
      using(var target=entry.Open()){
       int read;while((read=source.Read(buffer,0,buffer.Length))>0){if(cancel||exit)throw new OperationCanceledException();target.Write(buffer,0,read);}
      }
-     count++;
     }
    }
   }
   it.Size=new FileInfo(dest).Length;
-  return count+" 个文件 · "+Size(it.Size);
  }
  string Transfer(Item it,Peer peer){
   if(it.Bytes!=null)return SendText(it,peer);
@@ -111,9 +109,8 @@ partial class Desk {
   string zip=Path.Combine(work,it.Name);
   try{
    Directory.CreateDirectory(work);
-   var stats=Pack(it,zip);
+   Pack(it,zip);
    if(cancel||exit)return "已取消";
-   if(win!=null)Ui(()=>{if(current==it&&!stopping)Note("正在发送 ZIP · "+stats);});
    return Copy(new Item{Name=it.Name,File=zip,Size=it.Size},peer);
   }catch(OperationCanceledException){return "已取消";}
   catch(Exception ex){return "打包失败 · "+ex.GetBaseException().Message;}
