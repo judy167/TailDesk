@@ -25,8 +25,9 @@ partial class Desk {
   if(b!=null)b.BringIntoView();
   draft.Focus();draft.CaretIndex=draft.Text.Length;
  }
- Border Bubble(Entry item,StackPanel panel){
+ Border Bubble(Entry item,StackPanel panel,Button copy=null){
   var header=new DockPanel{Margin=Gap(1,0,1,4)};
+  if(copy!=null){DockPanel.SetDock(copy,Dock.Right);header.Children.Add(copy);}
   var clock=Label(item.When.ToLocalTime().ToString("HH:mm"),11,item.In?"#837E82":"#607972");
   DockPanel.SetDock(clock,Dock.Right);clock.Margin=Gap(12,0,0,0);header.Children.Add(clock);
   var route=Label(Route(item),11,item.In?"#676268":"#42635B",true);

@@ -22,8 +22,7 @@ partial class Desk {
   draft.GotKeyboardFocus+=(s,e)=>ClearMarks();
   draft.TextChanged+=(s,e)=>{
    T("DropTitle").Visibility=Vis(draft.Text.Length==0);
-   Uri uri;string value=draft.Text.Trim();
-   bool link=value.Length<8192&&value.IndexOfAny(new[]{' ','\t','\r','\n'})<0&&Uri.TryCreate(value,UriKind.Absolute,out uri)&&(uri.Scheme=="https"||uri.Scheme=="http");
+   bool link=SingleLink(draft.Text.Trim());
    T("LinkMark").Visibility=Vis(link);draft.Margin=Gap(link?21:0,0,0,0);
    draft.Foreground=Color(link?"#355A78":"#241E22");
    if(!busy){ClearMarks();lastNote="";Footer();}
@@ -40,6 +39,7 @@ partial class Desk {
   });
  }
  bool AttachmentKey(KeyEventArgs e){
+  if(e.Key==Key.C&&Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase)return false;
   var mods=Keyboard.Modifiers;
   if(e.Key==Key.Insert&&mods==ModifierKeys.Shift){PasteClipboard(false);return true;}
   if(e.Key==Key.V&&mods==(ModifierKeys.Control|ModifierKeys.Shift)){PasteClipboard(true);return true;}

@@ -61,17 +61,9 @@ partial class Desk {
  }
  Border MessageRow(Entry item){
   var panel=new StackPanel();
-  var text=new TextBox{Text=item.Body,IsReadOnly=true,IsUndoEnabled=false,AcceptsReturn=true,
-   BorderThickness=new Thickness(0),Background=Brushes.Transparent,Padding=new Thickness(0),
-   TextWrapping=TextWrapping.Wrap,FontSize=14,Foreground=Color("#252428"),MaxHeight=280,
-   VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
-  text.PreviewMouseWheel+=(s,e)=>{
-   if(e.Delta>0&&text.VerticalOffset>0||e.Delta<0&&text.VerticalOffset+text.ViewportHeight<text.ExtentHeight){
-    text.ScrollToVerticalOffset(text.VerticalOffset-e.Delta);e.Handled=true;
-   }
-  };
-  panel.Children.Add(text);
-  return Bubble(item,panel);
+  var copy=MessageCopyButton(item.Body);
+  panel.Children.Add(MessageText(item.Body,copy));
+  return Bubble(item,panel,copy);
  }
  static bool SameSource(Entry item){
   try{
@@ -141,16 +133,26 @@ partial class Desk {
     MaxHeight=open?375:146,Margin=Gap(0,7,0,2),Cursor=Cursors.Hand,ToolTip=open?"收起预览":"放大预览"};
    image.MouseLeftButtonUp+=(s,e)=>Expand(item);body.Children.Add(image);
   }
+  var copy=Small("复制",null);
   if(p!=null&&!string.IsNullOrWhiteSpace(p.Text)){
    string snippet=p.Text.Length>16000?p.Text.Substring(0,16000)+"…":p.Text;
-   var text=Label(snippet,13,"#474449");text.TextWrapping=TextWrapping.Wrap;text.LineHeight=19;text.Margin=Gap(0,6,0,2);
-   text.Measure(new Size(238,double.PositiveInfinity));
-   bool longText=text.DesiredSize.Height>84;
-   if(longText&&open)body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=240});
-   else{text.MaxHeight=84;body.Children.Add(text);}
-   if(longText){
-    var more=Small(open?"收起":"展开",()=>Expand(item));more.Padding=Gap(1,1,1,1);
-    more.Background=Brushes.Transparent;more.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(more);
+   var links=plain?FindLinks(snippet):null;
+   // A truncated URL at the preview boundary must not become a different target.
+   if(links!=null&&p.Text.Length>16000)links.RemoveAll(l=>l.Start+l.Text.Length>=16000);
+   if(links!=null&&links.Count!=0){
+    var linked=MessageText(snippet,copy,links);
+    linked.FontSize=13;linked.Margin=Gap(0,6,0,2);linked.MaxHeight=160;
+    body.Children.Add(linked);
+   }else{
+    var text=Label(snippet,13,"#474449");text.TextWrapping=TextWrapping.Wrap;text.LineHeight=19;text.Margin=Gap(0,6,0,2);
+    text.Measure(new Size(238,double.PositiveInfinity));
+    bool longText=text.DesiredSize.Height>84;
+    if(longText&&open)body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=240});
+    else{text.MaxHeight=84;body.Children.Add(text);}
+    if(longText){
+     var more=Small(open?"收起":"展开",()=>Expand(item));more.Padding=Gap(1,1,1,1);
+     more.Background=Brushes.Transparent;more.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(more);
+    }
    }
   }
   var actions=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=Gap(-2,5,-2,-2)};
@@ -159,7 +161,7 @@ partial class Desk {
    ack.ToolTip="收起预览，保留文件和这条消息";actions.Children.Add(ack);
    if(exists){
     var launch=Small("打开",()=>OpenEntry(item));launch.IsEnabled=got;launch.ToolTip="用默认应用打开";actions.Children.Add(launch);
-    var copy=Small("复制",null);copy.Click+=(s,e)=>CopyCard(item,p,copy);
+    copy.Click+=(s,e)=>{if(plain)CopyMessage(p.Text,copy);else CopyCard(item,p,copy);};
     copy.ToolTip=plain?"复制完整正文":"复制文件";copy.IsEnabled=got;actions.Children.Add(copy);
     if(got)AttachDrag(bubble,item,p);
    }else actions.Children.Add(Small("查看目录",()=>Explore(item.Ok?inbox:folder)));

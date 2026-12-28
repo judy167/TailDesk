@@ -123,7 +123,9 @@ partial class Desk {
   card.PreviewMouseLeftButtonDown+=(s,e)=>{
    armed=false;var obj=e.OriginalSource as DependencyObject;
    while(obj!=null&&obj!=card){
-    if(obj is Button||obj is System.Windows.Controls.Primitives.ScrollBar)return;
+    if(obj is Button||obj is System.Windows.Controls.Primitives.ScrollBar||obj is RichTextBox||obj is System.Windows.Documents.FlowDocument)return;
+    var content=obj as FrameworkContentElement;
+    if(content!=null){obj=content.Parent;continue;}
     if(!(obj is Visual))break;obj=VisualTreeHelper.GetParent(obj);
    }
    armed=true;begin=e.GetPosition(card);
