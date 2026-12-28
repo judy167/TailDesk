@@ -16,13 +16,40 @@ partial class Desk {
  void TestCards(){
   Show();win.MaxHeight=826;
   mem.Items.Clear();items.Clear();lastNote="";DrawQueue();DrawCards();
-  Example("使用说明.txt",null,"TailDesk 3.3.5 · Windows\r\n\r\n粘贴和多选\r\n选择文件后，点击确认加入输入框。继续输入消息后按回车发送。");
-  Example("面板使用与实测.html",null,"<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>TailDesk</title></html>");
-  Example("示例配置.json",null,"{\"Directory\":\"Downloads\",\"Items\":[{\"Name\":\"出行清单.pdf\",\"Size\":20338,\"Preview\":true,\"Time\":\"22:11\"}]}");
+  var peer=new Peer{HostName="Studio-PC",ID="p1",OS="windows"};
+  var notes=Path.Combine(root,"出行计划.md");
+  const string plan="周五 · 海边散步\r\n\r\n09:30　车站集合\r\n11:00　灯塔看海\r\n13:00　午餐\r\n15:00　去码头\r\n17:30　日落";
+  File.WriteAllText(notes,plan,new UTF8Encoding(false));
+  RecordSent(Attachment(notes),peer,null);
+  var sent=mem.Items[0];
   Example("示例工具.exe",null,"demo");
-  Example("示例清单.md",null,"# 文件清单\r\n\r\n- 旅行计划\r\n- 车站地图");
+  var code=Example("站点.json",null,"{\r\n  \"city\": \"青岛\",\r\n  \"stop\": \"栈桥\",\r\n  \"time\": \"15:00\"\r\n}");
+  var bundle=Path.Combine(root,"资料包.zip");
+  using(var stream=File.Create(bundle))
+  using(var zip=new System.IO.Compression.ZipArchive(stream,System.IO.Compression.ZipArchiveMode.Create)){
+   zip.CreateEntry("相册/灯塔.png");zip.CreateEntry("地图.pdf");zip.CreateEntry("行程.txt");
+  }
+  RecordSent(Attachment(bundle),peer,null);
+  var package=mem.Items[0];
+  Example("集合地点备忘.txt",null,"南门出口见，记得带上相机。");
   Until(()=>running.Count==0);
-  win.UpdateLayout();Snapshot("11-mosaic",(FrameworkElement)win.Content);
+  win.MaxHeight=1018;win.UpdateLayout();
+  var tiles=conversation.Children.OfType<FileTile>().ToArray();
+  Check(tiles.Length==5&&tiles[0].ActualWidth>tiles[1].ActualWidth+15&&tiles[0].ActualHeight>tiles[1].ActualHeight,"content determines file dimensions");
+  Check(previews[sent].Text==plan&&((StackPanel)tiles[0].Child).Children.OfType<TextBlock>().Any(x=>x.Text.Contains("车站集合")),"sent Markdown shows actual content");
+  Check(previews[package].Text.Contains("地图.pdf")&&!previews[package].CopyText,"ZIP lists names without changing file copy");
+  Check(previews[code].Text.Contains("青岛")&&!previews[code].CopyText,"code preview keeps file semantics");
+  foreach(var tile in tiles){
+   var rect=new Rect(tile.TranslatePoint(new Point(),conversation),tile.RenderSize);
+   Check(rect.Left>=-1&&rect.Right<=conversation.ActualWidth+1,"file stays inside wall");
+   foreach(var other in tiles.Where(x=>x!=tile))
+    Check(!rect.IntersectsWith(new Rect(other.TranslatePoint(new Point(),conversation),other.RenderSize)),"no file overlap");
+  }
+  Snapshot("11-mosaic",(FrameworkElement)win.Content);
+  File.WriteAllText(notes,"changed after sending");
+  previews.Remove(sent);UpdateFileRow(sent);Until(()=>running.Count==0);
+  Check(previews[sent].Missing&&previews[sent].Text==null,"changed file not shown as original");
+  win.MaxHeight=826;
   mem.Items.Clear();TrimPreviews();DrawCards();
   var paper=Example("项目备忘.pdf","sample.pdf",null);
   var note=Example("会议.txt",null,"周四下午 3 点，在二楼会议室见。");
@@ -52,6 +79,8 @@ partial class Desk {
   var wide=conversation.Children.OfType<Border>().Single(b=>b.Tag==note);
   Check(wide.ActualWidth>=conversation.ActualWidth-1,"expanded preview spans both columns");
   Ack(note);Check(!note.Pending&&File.Exists(note.File)&&win.Topmost,"ack keeps file and pin");
+  var compact=conversation.Children.OfType<FileTile>().Single(b=>b.Tag==note);
+  Check(((StackPanel)compact.Child).Children.OfType<TextBlock>().Any(x=>x.Text.Contains("周四下午")),"acknowledged file keeps a short excerpt");
   var pic=Example("封面.png","sample.png",null);
   var big=Example("长消息.txt",null,string.Concat(Enumerable.Repeat("请看附件中的第二页，周三前确认。",35)));
   Until(()=>running.Count==0);Check(previews[pic].Image!=null,"image");

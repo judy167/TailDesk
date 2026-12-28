@@ -61,14 +61,23 @@ class Preview {
    return builder.ToString().Trim();
   }
  }
- public static async Task<Preview> Read(string file,int width=440){
+ static string ZipSummary(Stream source){
+  // Only list names from a small archive. Never extract or open its members.
+  if(source.Length>8*1024*1024)return null;
+  using(var zip=new ZipArchive(source,ZipArchiveMode.Read)){
+   var names=zip.Entries.Where(e=>e.Name.Length>0).Take(7)
+    .Select(e=>e.Name.Replace('\r',' ').Replace('\n',' ').Replace('\t',' ')).ToArray();
+   return string.Join("\n",names.Take(6))+(names.Length>6?"\n…":"");
+  }
+ }
+ public static async Task<Preview> Read(string file,int width=440,bool card=false){
   var result=new Preview{RequestedWidth=width};
   try{
    if(string.IsNullOrEmpty(file)||!File.Exists(file)){result.Missing=true;return result;}
    if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)return result;
    using(var fs=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
     var ext=Path.GetExtension(file).ToLowerInvariant();
-    if(IsText(file)){
+    if(IsText(file)||card&&(".ts .tsx .jsx .vue .csproj .mjs .h .hpp .cc .kt .swift .ps1 .toml .rs .sh .bat .cmd .php .rb .lua .scala .dart .conf .properties .lrc").Split(' ').Contains(ext)){
      var part=new byte[Math.Min(2097152,fs.Length)];
      int n=0;while(n<part.Length){int k=fs.Read(part,n,part.Length-n);if(k<=0)break;n+=k;}
      if(n==part.Length){
@@ -80,6 +89,7 @@ class Preview {
 #if !NO_DESKTOP_PDF
      else if(ext==".pdf")result.Image=await FirstPage(file,width);
 #endif
+     else if(card&&ext==".zip")result.Text=ZipSummary(fs);
      else if(new[]{".docx",".pptx",".xlsx"}.Contains(ext))result.Text=Office(fs,ext);
     }
    }

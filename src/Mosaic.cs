@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 
+sealed class FileTile:Border {
+ public int PreviewWeight;
+}
+
 // Consecutive files share two columns. Dates, messages and expanded previews
 // clear both columns, so a file never moves across a message boundary.
 sealed class Mosaic:Panel {
@@ -16,18 +20,29 @@ sealed class Mosaic:Panel {
  }
  double LayoutTiles(double width,bool arrange){
   double left=0,right=0;
-  double col=Math.Floor((width-Gap)/2);
+  double usable=width-Gap;
+  double split=0;
   for(int i=0;i<InternalChildren.Count;i++){
    var child=(FrameworkElement)InternalChildren[i];
    var entry=child.Tag as Entry;
    bool pair=width>=295&&Compact(i)&&(Compact(i-1)||Compact(i+1));
    bool onRight=pair&&(right<left||right==left&&!entry.In);
-   double x=onRight?col+Gap:0;
+   // Change the split only where both lanes are clear. Otherwise the next
+   // tile must respect the width of its still-running neighbour.
+   if(pair&&(!Compact(i-1)||Math.Abs(left-right)<=12&&Compact(i+1))){
+    left=right=Math.Max(left,right);
+    int a=((FileTile)child).PreviewWeight;
+    int b=((FileTile)InternalChildren[i+1]).PreviewWeight;
+    bool wideLeft=onRight?a<b:a>=b;
+    double narrow=Math.Max(138,Math.Floor(usable*(a==b ? .44 : .41)));
+    split=wideLeft?usable-narrow:narrow;
+   }
+   double x=onRight?split+Gap:0;
    double y=pair?Math.Min(left,right):Math.Max(left,right);
-   double w=pair?col:width;
+   double w=pair?(onRight?usable-split:split):width;
    if(!pair&&Compact(i)){
     // Keep an isolated file aligned with the sender's chat bubbles.
-    w=Math.Min(width,262);
+    w=Math.Min(width,((FileTile)child).PreviewWeight>=2?292:238);
     x=entry.In?0:width-w;
    }
    if(arrange)child.Arrange(new Rect(x,y,w,child.DesiredSize.Height));
