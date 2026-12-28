@@ -24,6 +24,23 @@ partial class Desk{
   Check(GetForegroundWindow()!=hwnd,"notification did not take foreground");
  }
  [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out ScreenRect rect);
+ void CheckDeviceStrip(){
+  win.UpdateLayout();
+  var strip=Get<ScrollViewer>("DeviceScroll");
+  var buttons=S("Devices").Children.OfType<Button>().ToArray();
+  Check(buttons.Length==3&&strip.ScrollableWidth==0&&strip.ComputedHorizontalScrollBarVisibility!=Visibility.Visible,"three devices fit without scrolling");
+  for(int i=0;i<buttons.Length;i++){
+   var button=buttons[i];var peer=peers[i];
+   var panel=(DockPanel)button.Content;
+   double left=button.TranslatePoint(new Point(),strip).X;
+   Check(left>=-1&&left+button.ActualWidth<=strip.ViewportWidth+1,"device fully visible");
+   Check(button.ToolTip.ToString().Contains(peer.Name)&&System.Windows.Automation.AutomationProperties.GetName(button).Contains(peer.Name),"hostname available on hover and to screen readers");
+   var dot=panel.Children.OfType<System.Windows.Shapes.Ellipse>().Single();
+   Check((dot.Fill.ToString()=="#FFDA424B")==!peer.Online,"device status dot");
+   if(peer.ID=="p1")Check(panel.Children.OfType<System.Windows.Shapes.Path>().Count()==1&&!panel.Children.OfType<TextBlock>().Any(),"desktop icon only");
+   else Check(panel.Children.OfType<TextBlock>().Single().Text==(peer.ID=="p2"?"iOS":"安卓")&&panel.Children.Count==2,"phone platform only");
+  }
+ }
  void TestDisplayScaling(){
   // Use a transparent, non-activating window to exercise real monitor transitions.
   win.ShowActivated=false;win.Opacity=0;win.ShowInTaskbar=false;
@@ -39,6 +56,7 @@ partial class Desk{
    else SetWindowPos(hwnd,IntPtr.Zero,center.X-(int)(win.Width*dx/192),center.Y-60,0,0,0x15);
    var delay=Stopwatch.StartNew();Until(()=>delay.ElapsedMilliseconds>250);
    win.UpdateLayout();
+   CheckDeviceStrip();
    ScreenRect rect;Check(GetWindowRect(hwnd,out rect),"native bounds");
    var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(win);
    string report=string.Format("Primary={0} monitor={1} window={2} WPF={3} left={4} top={5} pixels={6}x{7}",

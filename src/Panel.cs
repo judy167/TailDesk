@@ -125,6 +125,11 @@ partial class Desk {
   var b=new Button{Content=title,FontSize=12,Padding=Gap(8,5,8,5),Background=Color("#0C2D2026"),Margin=new Thickness(2)};
   if(action!=null)b.Click+=(s,e)=>action();return b;
  }
+ static string PhoneLabel(Peer p){
+  if(string.Equals(p.OS,"android",StringComparison.OrdinalIgnoreCase))return "安卓";
+  if(string.Equals(p.OS,"ios",StringComparison.OrdinalIgnoreCase))return "iOS";
+  return null;
+ }
  void DrawPeers(){
   var list=S("Devices");list.Children.Clear();
   if(peers.Count==0){
@@ -132,14 +137,22 @@ partial class Desk {
   }
   foreach(var p in peers){
    bool chosen=p.ID==selected;
-   var b=new Button{Height=32,MaxWidth=165,Padding=Gap(10,0,10,0),Margin=Gap(0,0,5,0),Background=Color(chosen?"#302D30":"#0D272025"),BorderBrush=Color(chosen?"#302D30":"#0D30292C"),ToolTip=p.Name+" · "+p.OS+" · "+(p.Ready?p.IP:p.Online?"不可用":"离线")};
+   var phone=PhoneLabel(p);
+   string state=p.Ready?"在线":p.Online?"不可用":"离线";
+   var b=new Button{Height=32,Width=phone==null?54:62,Padding=Gap(0,0,0,0),Margin=Gap(0,0,5,0),
+    HorizontalContentAlignment=HorizontalAlignment.Center,Background=Color(chosen?"#302D30":"#0D272025"),
+    BorderBrush=Color(chosen?"#302D30":"#0D30292C"),ToolTip=p.Name+" · "+p.OS+" · "+state+(p.Ready?" · "+p.IP:"")};
+   ToolTipService.SetInitialShowDelay(b,180);
    string fg=chosen?"White":p.Ready?"#2D292C":"#746C70";
    var pan=new DockPanel();
-   pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?(chosen?"#58DC91":"#199258"):"#DA424B"),ToolTip=p.Online?"在线":"离线"});
-   var ico=Glyph(p.OS=="iOS"||p.OS=="android"?"\uE8EA":"\uE7F4",14,fg);ico.Margin=Gap(0,0,6,0);pan.Children.Add(ico);
-   if(!p.Ready){var off=Label(p.Online?"不可用":"离线",10,fg);off.Margin=Gap(5,0,0,0);DockPanel.SetDock(off,Dock.Right);pan.Children.Add(off);}
-   var label=Label(p.Name,12,fg,chosen);label.MaxWidth=p.Ready?104:66;pan.Children.Add(label);b.Content=pan;
-   System.Windows.Automation.AutomationProperties.SetName(b,p.Name+(chosen?" 已选择":p.Ready?" 在线":" 离线"));
+   pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?(chosen?"#58DC91":"#199258"):"#DA424B")});
+   if(phone!=null)pan.Children.Add(Label(phone,12,fg,chosen));
+   else pan.Children.Add(new System.Windows.Shapes.Path{
+    Width=18,Height=16,VerticalAlignment=VerticalAlignment.Center,Stroke=Color(fg),StrokeThickness=1.5,
+    StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
+    Data=Geometry.Parse("M3,1 H15 Q17,1 17,3 V10 Q17,12 15,12 H3 Q1,12 1,10 V3 Q1,1 3,1 Z M9,12 V15 M5,15 H13")});
+   b.Content=pan;
+   System.Windows.Automation.AutomationProperties.SetName(b,p.Name+" "+state+(chosen?" 已选择":""));
    b.Click+=(s,e)=>{if(busy)return;if(!p.Ready){Note(p.Online?"这台设备不支持 Taildrop":"接收设备离线");return;}selected=p.ID;lastNote="";DrawPeers();Footer();};
    list.Children.Add(b);
   }
@@ -156,7 +169,7 @@ partial class Desk {
   B("Send").IsEnabled=exists&&p!=null&&ready;
   B("Send").ToolTip=p==null?"先选择一台在线设备":"发送全部内容给 "+p.Name+"  ·  Enter 发送，Shift + Enter 换行";
   if(history){T("Info").Visibility=Visibility.Collapsed;return;}
-  var hint=exists&&p==null?"请先选择接收设备":HasDraft()&&p!=null&&(p.OS=="iOS"||p.OS=="android")?"发送到手机时自动转为 TXT":"";
+  var hint=exists&&p==null?"请先选择接收设备":HasDraft()&&p!=null&&PhoneLabel(p)!=null?"发送到手机时自动转为 TXT":"";
   string t=lastNote!=""?lastNote:hint;T("Info").Visibility=Vis(t!="");T("Info").Text=t;T("Info").ToolTip=t;
  }
  int noteVersion;

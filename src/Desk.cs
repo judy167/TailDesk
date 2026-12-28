@@ -409,13 +409,21 @@ partial class Desk {
 
   var a=new Peer{HostName="Studio-PC",ID="p1",OS="windows",Online=true,TaildropTarget=1,TailscaleIPs=new[]{"100.64.0.10"}};
   var b=new Peer{HostName="iPhone",ID="p2",OS="iOS",Online=false,TaildropTarget=5,TailscaleIPs=new[]{"100.64.0.11"}};
-  Load(new State{Self=new Peer{HostName="Laptop"},BackendState="Running",Peer=new Dictionary<string,Peer>{{"1",a},{"2",b}}});
+  var c=new Peer{HostName="Android-phone-with-a-long-device-name",ID="p3",OS="Android",Online=true,TaildropTarget=1,TailscaleIPs=new[]{"100.64.0.12"}};
+  Load(new State{Self=new Peer{HostName="Laptop"},BackendState="Running",Peer=new Dictionary<string,Peer>{{"1",a},{"2",b},{"3",c}}});
+  selected=a.ID;DrawPeers();
   watching=true;Toggle();
   TestDisplayScaling();
   win.WindowStartupLocation=WindowStartupLocation.Manual;win.Top=-3500;win.Left=-3500;win.ShowActivated=false;win.ShowInTaskbar=false;win.Show();
   Check(!T("TitleLabel").IsHitTestVisible&&!T("TitleLabel").Focusable&&win.FindName("Brand")==null&&win.FindName("Settings")==null&&win.FindName("Dot")==null,"static title");
-  Check(S("Devices").Children.OfType<Button>().Count(btn=>((DockPanel)btn.Content).Children.OfType<System.Windows.Shapes.Ellipse>().Count()==1)==2,"device indicators");
+  CheckDeviceStrip();
   win.MaxHeight=830;Snapshot("01-compose",(FrameworkElement)win.Content);
+  b.Online=true;b.TaildropTarget=1;DrawPeers();CheckDeviceStrip();
+  foreach(var device in new[]{b,c,a}){
+   ((Button)S("Devices").Children[peers.IndexOf(device)]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   Check(selected==device.ID,"compact control selects the correct device");
+  }
+  b.Online=false;b.TaildropTarget=5;peers.Remove(c);DrawPeers();
   string sample=Path.Combine(root,"测试 文件 & 进度.txt");File.WriteAllText(sample,"测试内容");Add(new[]{sample,sample});Check(items.Count==1&&B("Send").IsEnabled,"queue");
   Check(Arguments(items[0],a)=="file cp \""+sample+"\" 100.64.0.10:","quote");
   Check(Arguments(new Item{Name="文字.txt",Bytes=new byte[0]},a)=="file cp --name=\"文字.txt\" - 100.64.0.10:","stdin");
