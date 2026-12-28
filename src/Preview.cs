@@ -75,7 +75,9 @@ class Preview {
      }
     }else if(fs.Length<=67108864){
      if(new[]{".png",".jpg",".jpeg",".jfif",".bmp",".webp",".tiff",".gif",".heic"}.Contains(ext))result.Image=ImageOf(fs);
+#if !NO_DESKTOP_PDF
      else if(ext==".pdf")result.Image=await FirstPage(file);
+#endif
      else if(new[]{".docx",".pptx",".xlsx"}.Contains(ext))result.Text=Office(fs,ext);
     }
    }

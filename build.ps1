@@ -1,5 +1,5 @@
 ﻿[CmdletBinding()]
-param([switch]$Test)
+param([switch]$Test, [switch]$SkipPdfRenderer)
 $ErrorActionPreference = 'Stop'
 $fx = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $csc = Join-Path $fx 'csc.exe'
@@ -41,7 +41,8 @@ try {
         [void][IO.Directory]::CreateDirectory($run)
         Copy-Item -LiteralPath 'tests\Mock.cs','src\Main.xaml','tests\fixtures\sample.pdf','tests\fixtures\sample.png' -Destination $run
         Invoke-TailDeskCompiler @('/target:exe',"/out:$run\Mock.exe",'tests\Mock.cs')
-        Invoke-TailDeskCompiler ($options + @('/define:TEST',"/out:$run\Test.exe",'tests\Tests.cs','tests\Integration.cs') + $sources)
+        $symbols = if ($SkipPdfRenderer) { '/define:TEST,NO_DESKTOP_PDF' } else { '/define:TEST' }
+        Invoke-TailDeskCompiler ($options + @($symbols,"/out:$run\Test.exe",'tests\Tests.cs','tests\Integration.cs') + $sources)
         $testProcess = Start-Process -FilePath "$run\Test.exe" -ArgumentList '--test' -WorkingDirectory $run -PassThru -Wait -WindowStyle Hidden
         if ($testProcess.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$run\passed.txt")) {
             Get-ChildItem -LiteralPath $run -File | Select-Object -ExpandProperty Name

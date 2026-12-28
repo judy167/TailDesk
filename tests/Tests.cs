@@ -25,7 +25,11 @@ partial class Desk {
   Until(()=>archiving==0&&running.Count==0);
   Check(mem.Items.Count==3&&mem.Items[0].Ok&&previews[mem.Items[0]].Text==message,"text receive and deduplication");
   Until(()=>running.Count==0);
+#if NO_DESKTOP_PDF
+  Check(previews[paper].Image==null&&CanRead(paper),"PDF file usable without the desktop renderer");
+#else
   Check(previews[paper].Image!=null,"OS PDF page");
+#endif
   Check(previews[note].CopyText&&Payload(note,previews[note]).GetText()=="周四下午 3 点，在二楼会议室见。","Unicode copy payload");
   Check(Payload(paper,previews[paper]).GetFileDropList()[0]==paper.File,"file clipboard payload");
   Check(win.Topmost,"receipt pin");
