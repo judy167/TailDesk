@@ -1,57 +1,48 @@
-# TailDesk
+﻿# TailDesk 3
 
-一个常驻 Windows 桌面右上角的 [Taildrop](https://tailscale.com/docs/features/taildrop?tab=windows) 文件助手。在同一块面板里选设备、发文件、读消息和转发收件。
+一个 Windows 右上角的 [Taildrop](https://tailscale.com/docs/features/taildrop?tab=windows) 收发面板。启动后在后台运行，**按 Ctrl + 2 显示或隐藏**。新收件留在面板里，等你打开时再看。
 
-**[下载 TailDesk.exe](https://github.com/judy167/TailDesk/releases/latest/download/TailDesk.exe)** · [版本与校验文件](https://github.com/judy167/TailDesk/releases) · [本机 AI 接口](docs/AI.md)
+**[下载单文件 TailDesk.exe](https://github.com/judy167/TailDesk/releases/latest/download/TailDesk.exe)** · [发布记录与校验值](https://github.com/judy167/TailDesk/releases) · [本机 AI 接口](docs/AI.md)
 
-| 选择设备，输入或拖入文件 | 预览收件，再拖回输入框 |
+| 选设备、写消息 | 文字独占一行，文件错落排列 |
 | --- | --- |
-| ![发送面板，绿点表示在线，深色表示选中](docs/images/compose.png) | ![两列收件卡片，包含文本和 PDF 首页预览](docs/images/inbox.png) |
+| ![设备和输入框](docs/images/compose.png) | ![文字和链接、PDF 与图片](docs/images/inbox.png) |
 
-截图中的设备、消息和文档均为演示数据。
+截图来自 Windows 测试窗口，设备、文档和消息均为演示数据。
 
 ## 开始使用
 
-1. 在两台设备上安装并连接 [Tailscale](https://tailscale.com/download)，确认已启用 Taildrop。传输范围受 Taildrop 的设备及账号规则限制。
-2. 在 Windows 10 / 11 上运行单文件 `TailDesk.exe`。运行环境需要 .NET Framework 4.8 和默认安装位置的 Tailscale 客户端。TailDesk 是独立的第三方工具。
-3. 选择在线设备，输入消息或点击回形针添加文件和文件夹，按 **Ctrl + Enter** 发送。文件夹会打包为 ZIP，保留空目录和中文文件名。消息使用 UTF-8 TXT 传输，接收端运行 TailDesk 时会直接显示正文。
+1. 在两端安装并连接 [Tailscale](https://tailscale.com/download)，启用 Taildrop。在 Windows 10 或 11 上运行 TailDesk.exe，需要 .NET Framework 4.8 和默认安装位置的 Tailscale。TailDesk 是独立的第三方工具。
+2. 按 **Ctrl + 2** 唤出面板。首次点右上角的文件夹图标选择收件目录。之后左键打开目录，右键更换。另两个图标用于查看记录和隐藏面板。
+3. 选中一台在线设备。绿点代表在线，红点代表离线。输入正文，拖入或粘贴文件和文件夹，按 **Enter** 一起发送。**Shift + Enter** 换行。正文从首个非空白字符开始，保留后续换行和缩进。只有空白时只发送附件。成功提示五秒后消失。
 
-只使用官方客户端的设备也能接收文件。要在另一台 Windows 电脑上获得相同的预览和归档功能，请在那台电脑上也运行 TailDesk。
+点回形针或按 **Ctrl + O** 打开选择窗口。双击文件夹进入，单击选中后按 Enter 或确认即可发送整个文件夹。按 Ctrl 可混选文件和目录。选好设备后确认会连同现有草稿和附件一起发送，未选设备时仅添加附件。悬停附件图标可查看完整名称。文件夹打包为 ZIP，保留空目录和中文文件名。
+
+## Windows 文字直传
+
+两台 Windows 电脑都要运行 **TailDesk 3**，连接同一账号下在线且支持 Taildrop 的设备。文字和链接直接显示为可选中的段落，选中后可用 Ctrl + C 复制。没有文件操作按钮，也不会生成 TXT。链接不会自动打开。发往手机等非 Windows 设备的文字仍通过 UTF-8 TXT 发送。
+
+文字通过 Tailscale IPv4 地址上的 TCP 49372 传输，每条最多 64 KiB。收件端核对设备归属并保存记录后回执。若连接失败，请检查对方版本、在线状态、两端访问策略和接收端防火墙是否允许这条连接。程序不会自动修改防火墙规则。Windows 直传失败时保留草稿，文件仍可单独送达。遇到回执超时请先核实收件记录。
 
 ## 收件与转发
 
-- 新收件会让面板置顶。点「收到」收起卡片并保留文件，点「打开」调用默认应用，点「复制」复制消息正文或文件。程序、脚本和未识别的格式仅在文件夹中定位。
-- 直接把卡片拖到输入框即可转发。支持图片、PDF 首页、纯文本和部分 Office 内容预览。点时钟图标可查看记录。
-- Windows 上的 Tailscale 先把文件保存到下载目录。助手在收到完成事件后，核对文件名、大小和到达时间，再把文件移入 **下载文件夹下的 TailDesk 分类目录**。同名文件自动编号。ZIP 不会自动解压。
-- 仅在助手运行并监听时处理新收件。若未能归档，请检查原下载目录。监听使用 `tailscale debug watch-ipn`，客户端更新可能改变该接口。
+- 普通附件使用 Taildrop。仅接收文件时，对方可单独使用官方客户端。Windows 上助手监听 `tailscale debug watch-ipn` 的完成事件，在下载目录核对文件名、大小和到达时间，再将文件移至收件目录。只处理监听期间到达的文件，未找到时请检查下载目录。
+- 首次选择目录前默认用「下载」下的 TailDesk 文件夹。升级保留原目录。新文件直接放在目录根部，重名自动编号，旧文件不迁移。ZIP 不会自动解压。
+- 「收到」移除文件卡片并保留文件。「打开」使用默认应用，程序和脚本仅在目录中定位。「复制」可复制文件或纯文本文档内容。卡片可直接拖回输入框。图片、PDF 首页和部分 Office 文档支持预览。
+- 按 Esc 从历史返回，或隐藏面板。重复运行 EXE 不弹出窗口。升级时先结束旧版 TailDesk 进程，再替换 EXE 并运行。
 
-| 快捷键 | 操作 |
-| --- | --- |
-| Ctrl + 2 | 全局切换置顶，或重新唤出面板 |
-| Ctrl + O | 添加文件 |
-| Ctrl + Shift + O | 添加文件夹 |
-| Ctrl + V | 粘贴文字或文件 |
-| Enter / Ctrl + Enter | 换行 / 发送 |
-| Esc | 收起选择项、返回发送页，或在未置顶时隐藏面板 |
+## 本机数据与自动化
 
-## 本地数据与 AI
+本地记录包含收件正文、文件名、路径、时间等，默认位置为 `%LOCALAPPDATA%\TailDesk\TailDesk.local.json`。旧版 EXE 旁已有同名配置时沿用该文件。保留最近 200 条普通记录和待确认文件。清空记录会移除已保存的文字，磁盘上的收件文件仍保留。只分享 EXE，勿分享个人配置。
 
-收发记录保存在 `%LOCALAPPDATA%\TailDesk\TailDesk.local.json`，包含文件名、路径、时间等元数据。新消息可能在屏幕共享期间浮现。分享程序时仅需提供 EXE。
-
-同一个 EXE 支持 `--mcp` 和 `--api`。可访问该用户会话的本地客户端能够列出设备和收件并读取归档内容。读取不逐次询问，发送需在桌面面板确认。请仅连接可信客户端，详见 [AI 接口与权限](docs/AI.md)。
+同一 EXE 提供 `--mcp` 和 `--api`。**同一 Windows 用户会话内的本地程序能够读取收件、直接发送文字和本地文件，无需在面板确认。** 只接入可信客户端。请先阅读 [AI 接口与权限](docs/AI.md)。
 
 ## 从源码构建
 
-使用 64 位 Windows、Windows PowerShell 5.1 或 PowerShell 7、.NET Framework 4.8 和系统 WinRT 元数据。在仓库根目录执行以下命令。
-
-```powershell
-.\build.ps1
-```
-
-生成文件位于 `build\TailDesk.exe`。如需先运行集成测试，请在登录后的 Windows 桌面会话中执行以下命令。
+使用 64 位 Windows、PowerShell 5.1 或 7、.NET Framework 4.8 和系统 WinRT 元数据。在登录后的 Windows 桌面会话中运行以下命令。
 
 ```powershell
 .\build.ps1 -Test
 ```
 
-测试在 `build\test-*` 下生成临时目录，使用模拟 Tailscale 客户端和两个独立 Windows 进程，覆盖收发、重名归档、ZIP、预览、拖放数据、AI 读取和发送确认。不会向实际设备发送测试文件。
+生成文件位于 `build\TailDesk.exe`。去掉 `-Test` 可仅编译。集成测试使用两个独立 Windows 进程和本机回环连接，模拟 Tailscale 设备及文件事件，覆盖文字回执、隐藏收件、混合发送、ZIP、预览、同名处理、附件选择和本机 API。不会向实际设备发送测试内容。

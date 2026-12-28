@@ -22,7 +22,7 @@ partial class Desk {
   SetWindowLong(handle,-20,(GetWindowLong(handle,-20)|0x80)&~0x40000);
  }
  IntPtr Messages(IntPtr h,int message,IntPtr w,IntPtr l,ref bool handled){
-  if(message==0x312&&w.ToInt32()==KeyId){handled=true;if(!dialog&&win.IsEnabled)Pin(!win.Topmost||!win.IsVisible);}
+  if(message==0x312&&w.ToInt32()==KeyId){handled=true;if(!dialog&&win.IsEnabled)TogglePanel();}
   if(message==0x7e||message==0x1a)Ui(Place);
   return IntPtr.Zero;
  }
@@ -34,22 +34,15 @@ partial class Desk {
   hwnd=new WindowInteropHelper(win).EnsureHandle();ToolWindow(hwnd);
   HwndSource.FromHwnd(hwnd).AddHook(Messages);
   hot=RegisterHotKey(hwnd,KeyId,0x4002,0x32);
-  if(!hot){T("Key").Text="置顶";B("Pin").ToolTip="Ctrl + 2 已被占用，点击切换置顶";}
+  if(!hot)throw new InvalidOperationException("无法注册全局快捷键，请释放 Ctrl + 2 后重启 TailDesk。");
  }
- void Pin(bool on,bool activate=true){
-  if(!testing){
-   Place();win.WindowState=WindowState.Normal;
-   if(!win.IsVisible)win.Show();
-   win.Topmost=on;
-   SetWindowPos(hwnd,new IntPtr(on?-1:1),0,0,0,0,0x0013);
-  }else win.Topmost=on;
-  B("Pin").Background=Color(on?"#F5DCE1":"#10000000");
-  B("Pin").Foreground=Color(on?"#84283D":"#373239");T("PinIcon").Text=on?"\uE77A":"\uE718";
-  if(hot)B("Pin").ToolTip=on?"回到桌面层  Ctrl + 2":"置顶  Ctrl + 2";
-  if(on&&activate&&!testing){Tab(false);win.Activate();draft.Focus();}
+ void TogglePanel(){if(win.IsVisible)Hide();else Show();}
+ void Hide(){win.Hide();win.Topmost=false;}
+ void Show(){
+  if(!testing)Place();
+  win.Topmost=true;Tab(false);win.Show();
+  if(!testing){SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0013);win.Activate();draft.Focus();Soon();}
  }
- void Hide(){Pin(false);win.Hide();}
- void Show(){Pin(true);}
  TextBox draft;
  void Drag(bool on){
   T("DropTitle").Text=on?"松开添加到队列":"输入消息，拖入文件或文件夹";
@@ -57,7 +50,6 @@ partial class Desk {
  }
  void Tab(bool log){
   history=log;B("Clean").Content="清空记录";
-  S("Choices").Visibility=Visibility.Collapsed;
   Get<Grid>("SendPane").Visibility=Vis(!log);Get<Border>("Zone").Visibility=Vis(!log);
   if(log)T("Info").Visibility=Visibility.Collapsed;else if(!busy)Footer();
   B("Compose").Visibility=B("Clean").Visibility=Vis(log);
@@ -87,7 +79,7 @@ partial class Desk {
    if(!p.Ready){var off=Label(p.Online?"不可用":"离线",10,fg);off.Margin=Gap(5,0,0,0);DockPanel.SetDock(off,Dock.Right);pan.Children.Add(off);}
    var label=Label(p.Name,12,fg,chosen);label.MaxWidth=p.Ready?104:66;pan.Children.Add(label);b.Content=pan;
    System.Windows.Automation.AutomationProperties.SetName(b,p.Name+(chosen?" 已选择":p.Ready?" 在线":" 离线"));
-   b.Click+=(s,e)=>{if(busy||aiDraft!=null)return;if(!p.Ready){Note(p.Online?"这台设备不支持 Taildrop":"接收设备离线");return;}selected=p.ID;lastNote="";DrawPeers();Footer();};
+   b.Click+=(s,e)=>{if(busy)return;if(!p.Ready){Note(p.Online?"这台设备不支持 Taildrop":"接收设备离线");return;}selected=p.ID;lastNote="";DrawPeers();Footer();};
    list.Children.Add(b);
   }
  }
@@ -98,17 +90,26 @@ partial class Desk {
  void Footer(){
   var p=peers.FirstOrDefault(x=>x.Ready&&x.ID==selected);
   bool exists=HasDraft()||items.Count>0;
-  B("Send").IsEnabled=aiDraft==null&&exists&&p!=null&&ready;
-  B("Send").ToolTip=p==null?"先选择一台在线设备":"发送给 "+p.Name+"  ·  Ctrl + Enter";
+  B("Send").IsEnabled=exists&&p!=null&&ready;
+  B("Send").ToolTip=p==null?"先选择一台在线设备":"发送给 "+p.Name+"  ·  Enter 发送，Shift + Enter 换行";
   if(history){T("Info").Visibility=Visibility.Collapsed;return;}
   var hint=exists&&p==null?"请先选择接收设备":HasDraft()&&p!=null&&(p.OS=="iOS"||p.OS=="android")?"发送到手机时自动转为 TXT":"";
   string t=lastNote!=""?lastNote:hint;T("Info").Visibility=Vis(t!="");T("Info").Text=t;T("Info").ToolTip=t;
  }
+ int noteVersion;
+ async void ClearSuccess(string note){
+  int version=++noteVersion;
+  await System.Threading.Tasks.Task.Delay(5000);
+  if(!exit&&version==noteVersion&&lastNote==note){lastNote="";Footer();}
+ }
+ Item retryText;
  void QueueDraft(){
-  if(!HasDraft())return;
-  var bytes=Encoding.UTF8.GetBytes(draft.Text);
-  string title="消息-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,5)+".txt";
-  items.Add(new Item{Name=title,Bytes=bytes,Size=bytes.Length});draft.Clear();
+  if(HasDraft()){
+   var body=draft.Text.TrimStart();
+   items.Insert(0,retryText!=null&&Encoding.UTF8.GetString(retryText.Bytes)==body?retryText:TextItem(body));
+  }
+  retryText=null;
+  draft.Clear();
  }
  void DrawLog(){
   var list=S("History");list.Children.Clear();B("Clean").IsEnabled=mem.Items.Any(e=>!e.Pending);
@@ -116,19 +117,23 @@ partial class Desk {
   T("LogName").Text="传输记录";
   if(mem.Items.Count==0)list.Children.Add(Label("还没有传输记录",12,"#625B60"));
   foreach(var ent in mem.Items){
+   if(ent.Body!=null){var message=MessageRow(ent);message.Margin=Gap(0,0,0,6);list.Children.Add(message);continue;}
    string detail=ent.When.ToLocalTime().ToString("MM-dd HH:mm")+" · "+(ent.In?(ent.Ok?Kind(ent.Name)+" · "+Size(ent.Size):ent.Message):ent.Ok?"发往 "+ent.Device:ent.Message);
    bool preview=ent.In&&ent.File!=null&&ent.Ok;
    Action click=()=>{if(preview){ent.Pending=true;Save();Tab(false);}else Explore(ent.File??folder);};
    list.Children.Add(Row(ent.Name,detail,ent.Ok?(ent.In?"\uE896":"\uE898"):"\uE7BA","#50464B","#14A59A9F",preview?"预览":"定位",ent.File??folder,ent.In||ent.File!=null?click:null,true));
   }
  }
- void Record(Entry entry){
-  entry.EntryId=Guid.NewGuid().ToString("N");entry.Pending=entry.In;mem.Items.Insert(0,entry);
+ bool Record(Entry entry){
+  if(entry.EntryId==null)entry.EntryId=Guid.NewGuid().ToString("N");
+  entry.Pending=entry.In&&entry.Body==null;mem.Items.Insert(0,entry);
   foreach(var old in mem.Items.Where(x=>!x.Pending).Skip(200).ToArray())mem.Items.Remove(old);
-  Save();
-  if(entry.In){
-   limit=18;Tab(false);Pin(true,false);
-   if(!testing&&mem.Alerts)try{System.Media.SystemSounds.Asterisk.Play();}catch{}
-  }else if(history)DrawLog();
+  bool saved=Save();
+  if(!saved&&entry.Body!=null){mem.Items.Remove(entry);return false;}
+  if(win.IsVisible){
+   if(history)DrawLog();
+   else if(entry.In){limit=18;DrawCards();Get<ScrollViewer>("Flow").ScrollToTop();}
+  }
+  return saved;
  }
 }

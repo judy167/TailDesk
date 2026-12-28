@@ -14,7 +14,7 @@ partial class Desk {
   Record(e);return e;
  }
  void TestCards(){
-  win.MaxHeight=826;
+  Show();win.MaxHeight=826;
   mem.Items.Clear();items.Clear();lastNote="";DrawQueue();DrawCards();
   var paper=Example("项目备忘.pdf","sample.pdf",null);
   var note=Example("会议.txt",null,"周四下午 3 点，在二楼会议室见。");
@@ -39,11 +39,11 @@ partial class Desk {
   Until(()=>running.Count==0);win.UpdateLayout();
   Check(win.ActualHeight<=win.MaxHeight+1&&Get<ScrollViewer>("Flow").ScrollableHeight>0,"overflow");
   Snapshot("03-overflow",(FrameworkElement)win.Content);
-  Pin(false);Check(!win.Topmost&&big.Pending,"unpin leaves unread");
+  Hide();Check(!win.IsVisible&&!win.Topmost&&big.Pending,"unpin leaves unread");
   foreach(var item in mem.Items.ToArray())Ack(item);
   Check(Get<Border>("Reader").Visibility==Visibility.Collapsed,"shrink");
-  draft.Text="今天下午有空吗？";Check(B("Send").IsEnabled,"composer");
-  QueueDraft();Check(items.Count==1&&items[0].Name.EndsWith(".txt")&&Encoding.UTF8.GetString(items[0].Bytes)=="今天下午有空吗？","UTF-8 draft");
+  Show();draft.Text="  \r\n  今天下午有空吗？";Check(B("Send").IsEnabled,"composer");
+  QueueDraft();Check(items.Count==1&&items[0].Name=="文字"&&Encoding.UTF8.GetString(items[0].Bytes)=="今天下午有空吗？","UTF-8 draft");
  }
 }
 #endif

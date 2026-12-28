@@ -6,6 +6,12 @@ class Mock {
  public static int Main(string[] args) {
   Console.OutputEncoding=new UTF8Encoding(false);
   if(args.Length==2&&args[0]=="status"){
+   string mode=Environment.GetEnvironmentVariable("TAILDESK_DIRECT");
+   if(!string.IsNullOrEmpty(mode)){
+    string self=mode=="rx"?"2":"1",other=self=="1"?"2":"1";
+    Console.WriteLine(("{'BackendState':'Running','Self':{'UserID':123,'ID':'p"+self+"','TailscaleIPs':['127.0.0."+self+"']},'Peer':{'other':{'HostName':'Studio-PC','UserID':123,'ID':'p"+other+"','Online':true,'OS':'windows','TaildropTarget':1,'TailscaleIPs':['127.0.0."+other+"']}}}").Replace('\'','"'));
+    return 0;
+   }
    Console.WriteLine("{\"BackendState\":\"Running\",\"Self\":{\"HostName\":\"Laptop\",\"ID\":\"self\"},\"Peer\":{\"p1\":{\"HostName\":\"Studio-PC\",\"ID\":\"p1\",\"Online\":true,\"OS\":\"windows\",\"TaildropTarget\":1,\"TailscaleIPs\":[\"100.64.0.10\"]}}}");
    return 0;
   }
@@ -22,9 +28,9 @@ class Mock {
    Console.WriteLine("{\n  \"IncomingFiles\":[{\"Name\":\"样例.txt\",\"Started\":\"event1\",\"Received\":8,\"Done\":true}]\n}");
    Thread.Sleep(10000); return 0;
   }
-  if(args.Length<4||args[0]!="file"||args[1]!="cp"||args[args.Length-1]!="100.64.0.10:")return 2;
+  if(args.Length<4||args[0]!="file"||args[1]!="cp"||(args[args.Length-1]!="100.64.0.10:"&&args[args.Length-1]!="127.0.0.2:"))return 2;
   if(args[2].StartsWith("--name=")){
-   if(args[2]!="--name=文字.txt"||args[3]!="-"||args.Length!=5)return 3;
+   if(!args[2].EndsWith(".txt")||!args[2].StartsWith("--name=消息-")||args[3]!="-"||args.Length!=5)return 3;
    using(var sr=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8))return sr.ReadToEnd()=="第一行\r\n剪贴板 & = !"?0:4;
   }
   if(args.Length!=4)return 5; if(args[2].EndsWith("示例资料.zip")){File.Copy(args[2],"wire.zip",true);return 0;}

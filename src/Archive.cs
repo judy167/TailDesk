@@ -76,9 +76,8 @@ partial class Desk {
   return null;
  }
  static string ArchiveFile(string source){
-  string dir=Path.Combine(inbox,Kind(source));
-  Directory.CreateDirectory(inbox);
-  if((File.GetAttributes(inbox)&FileAttributes.ReparsePoint)!=0)throw new IOException();
+  string dir=inbox;
+  if(string.Equals(Path.GetDirectoryName(source),dir.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase))return source;
   Directory.CreateDirectory(dir);
   if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new IOException();
   string stem=Path.GetFileNameWithoutExtension(source),ext=Path.GetExtension(source);
@@ -114,7 +113,7 @@ partial class Desk {
     if(mem.Items.Any(x=>x.In&&x.Ok&&x.Size==bytes&&x.When.ToUniversalTime()>=start.AddSeconds(-6)&&Related(x.Name,f.Name)&&File.Exists(x.File)))return;
     path=null;
    }
-   string message=archived?"已归档至 "+Kind(name):path!=null?"未归档，文件仍在下载目录":"未能定位，请检查下载目录";
+   string message=archived?"已保存到收件目录":path!=null?"未归档，文件仍在下载目录":"未能定位，请检查下载目录";
    Record(new Entry{Name=name,File=path,Size=bytes,When=DateTime.Now,In=true,Ok=archived,Message=message});
   }finally{archiving--;}
  }

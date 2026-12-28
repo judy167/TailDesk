@@ -21,12 +21,47 @@
   </Style>
   <Style TargetType="Button" BasedOn="{StaticResource base}"/>
   <Style x:Key="square" TargetType="Button" BasedOn="{StaticResource base}"><Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="Width" Value="32"/><Setter Property="Height" Value="32"/><Setter Property="Padding" Value="0"/><Setter Property="FontSize" Value="16"/></Style>
+  <Style x:Key="tool" TargetType="Button" BasedOn="{StaticResource square}">
+   <Setter Property="Margin" Value="2,0"/><Setter Property="Background" Value="#0C38353C"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="line" TargetType="Path">
+   <Setter Property="Stroke" Value="#38363C"/><Setter Property="StrokeThickness" Value="1.5"/>
+   <Setter Property="StrokeLineJoin" Value="Round"/><Setter Property="StrokeStartLineCap" Value="Round"/><Setter Property="StrokeEndLineCap" Value="Round"/>
+   <Setter Property="Height" Value="20"/><Setter Property="Width" Value="20"/>
+  </Style>
   <Style TargetType="Border" x:Key="pearl">
    <Setter Property="Background" Value="{StaticResource Pearl}"/><Setter Property="CornerRadius" Value="23"/>
    <Setter Property="BorderBrush" Value="#FCFFFFFF"/><Setter Property="BorderThickness" Value="1"/>
    </Style><Style x:Key="shadow" TargetType="Border" BasedOn="{StaticResource pearl}"><Setter Property="Effect"><Setter.Value><DropShadowEffect Color="#261622" Direction="270" BlurRadius="16" ShadowDepth="4" Opacity=".24"/></Setter.Value></Setter>
   </Style>
   <Style TargetType="ScrollBar"><Setter Property="Width" Value="9"/></Style>
+  <DataTemplate x:Key="choice">
+   <DockPanel Margin="0,4">
+    <Viewbox Width="16" Height="16" Margin="1,0,9,0">
+     <Path Name="mark" Style="{StaticResource line}" Data="M4,2 H12 L16,6 V18 H4 Z M11.5,2 V6.5 H16"/>
+    </Viewbox>
+    <TextBlock Text="{Binding FileName}" ToolTip="{Binding FileName}" TextTrimming="CharacterEllipsis"/>
+   </DockPanel>
+   <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding IsFolder}" Value="True"><Setter TargetName="mark" Property="Data" Value="M2,6 Q2,3.5 4.5,3.5 H8 L10,5.6 H15.5 Q18,5.6 18,8 V14 Q18,16.5 15.5,16.5 H4.5 Q2,16.5 2,14 Z M2,8.2 H18"/></DataTrigger>
+   </DataTemplate.Triggers>
+  </DataTemplate>
+  <Style x:Key="choiceRow" TargetType="ListViewItem">
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="ListViewItem">
+      <Border x:Name="surface" Background="Transparent" CornerRadius="6" Padding="1,2" Margin="0,1">
+       <GridViewRowPresenter Content="{TemplateBinding Content}" Columns="{Binding View.Columns,RelativeSource={RelativeSource AncestorType=ListView}}"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="surface" Property="Background" Value="#F4F3F5"/></Trigger>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="surface" Property="Background" Value="#E5E3E8"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
  </Window.Resources>
  <Grid Margin="14,11,14,17">
   <Grid.RowDefinitions><RowDefinition Height="49"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -34,10 +69,14 @@
   <Border Style="{StaticResource pearl}" Background="Transparent" CornerRadius="25" Padding="15,0,9,0">
    <DockPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-     <Button Name="Folder" Style="{StaticResource square}" ToolTip="打开收件目录" AutomationProperties.Name="打开收件目录"><Path Stroke="#302D31" StrokeThickness="1.45" StrokeLineJoin="Round" Data="M1,2 H6 L8,4 H16 V14 H1 Z M1,6.5 H16"/></Button>
-     <Button Name="Log" Style="{StaticResource square}" Content="&#xE81C;" ToolTip="传输记录" AutomationProperties.Name="传输记录"/>
-     <Button Name="Pin" Height="31" Padding="9,0" Margin="3,0" Background="#10000000" ToolTip="置顶或返回桌面  Ctrl + 2" AutomationProperties.Name="置顶或返回桌面">
-      <StackPanel Orientation="Horizontal"><TextBlock Name="PinIcon" FontFamily="Segoe MDL2 Assets" Text="&#xE718;" VerticalAlignment="Center"/><TextBlock Name="Key" Text="Ctrl + 2" FontWeight="SemiBold" Margin="5,0,0,1" FontFamily="Segoe UI" FontSize="12"/></StackPanel>
+     <Button Name="Folder" Style="{StaticResource tool}" ToolTip="设置收件目录" AutomationProperties.Name="收件目录">
+      <Path Style="{StaticResource line}" Data="M2,6 Q2,3.5 4.5,3.5 H8 L10,5.6 H15.5 Q18,5.6 18,8 V14 Q18,16.5 15.5,16.5 H4.5 Q2,16.5 2,14 Z M2,8.2 H18"/>
+     </Button>
+     <Button Name="Log" Style="{StaticResource tool}" ToolTip="传输记录" AutomationProperties.Name="传输记录">
+      <Path Style="{StaticResource line}" Data="M2.6,7.5 A7.6,7.6 0 1 1 3.1,13.3 M2.4,3.6 V7.7 H6.5 M10,5.6 V10 L13.1,12.2"/>
+     </Button>
+     <Button Name="Pin" Style="{StaticResource tool}" ToolTip="隐藏面板" AutomationProperties.Name="隐藏面板">
+      <Path Style="{StaticResource line}" Data="M5,7.8 L10,12.8 L15,7.8"/>
      </Button>
     </StackPanel>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False" Focusable="False">
@@ -57,17 +96,12 @@
         <StackPanel Name="Devices" Orientation="Horizontal"/>
        </ScrollViewer>
       </DockPanel>
-      <StackPanel Name="Choices" Visibility="Collapsed" Orientation="Horizontal" Margin="0,0,0,6">
-       <Button Name="ChooseFiles" Background="#0E2D2529" Content="选择文件" ToolTip="Ctrl + O"/>
-       <Button Name="ChooseFolder" Background="#0E2D2529" Margin="6,0,0,0" Content="文件夹 → ZIP" ToolTip="Ctrl + Shift + O"/>
-      </StackPanel>
-      <StackPanel Name="AiPanel" Visibility="Collapsed" Margin="4,0,4,6"/>
       <Border Name="EditorRim" CornerRadius="17" Background="#F8FFFFFF" BorderThickness="1" BorderBrush="#1E24161D" Padding="4">
        <DockPanel>
+        <ScrollViewer DockPanel.Dock="Top" Name="Filled" Margin="1,0,1,2" MaxHeight="108" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"><WrapPanel Name="Queue"/></ScrollViewer>
         <Button Name="Pick" Style="{StaticResource square}" FontSize="18" Content="&#xE723;" ToolTip="添加文件或文件夹" VerticalAlignment="Bottom" AutomationProperties.Name="添加文件或文件夹"/>
-        <Button DockPanel.Dock="Right" Name="Send" Style="{StaticResource square}" Foreground="White" Background="#2A2629" Content="&#xE74A;" VerticalAlignment="Bottom" ToolTip="发送  Ctrl + Enter" AutomationProperties.Name="发送"/>
+        <Button DockPanel.Dock="Right" Name="Send" Style="{StaticResource square}" Foreground="White" Background="#2A2629" Content="&#xE74A;" VerticalAlignment="Bottom" ToolTip="发送  Enter" AutomationProperties.Name="发送"/>
         <StackPanel Margin="5,0,5,0">
-         <ScrollViewer Name="Filled" MaxHeight="108" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed"><WrapPanel Name="Queue" Margin="0,2,0,0"/></ScrollViewer>
          <Grid>
          <TextBlock Name="DropTitle" Text="输入消息，拖入文件或文件夹" VerticalAlignment="Center" Margin="2,0" IsHitTestVisible="False" Foreground="#686266"/>
          <TextBox Name="Draft" BorderThickness="0" Padding="0,6" TextWrapping="Wrap" AcceptsReturn="True" VerticalContentAlignment="Center" Background="Transparent" Foreground="#241E22" VerticalScrollBarVisibility="Auto" MinHeight="32" MaxHeight="96" AutomationProperties.Name="输入或粘贴消息"/>
