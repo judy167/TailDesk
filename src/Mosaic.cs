@@ -7,52 +7,42 @@ sealed class FileTile:Border {
  public int PreviewWeight;
 }
 
-// Consecutive files share two columns. Dates, messages and expanded previews
-// clear both columns, so a file never moves across a message boundary.
+// Adjacent files share one row in chronological order. Messages, dates and
+// expanded previews break a pair and have the whole next row to themselves.
 sealed class Mosaic:Panel {
  const double Gap=8;
  readonly HashSet<Entry> expanded;
  public Mosaic(HashSet<Entry> expanded){this.expanded=expanded;}
- bool Compact(int index){
-  if(index<0||index>=InternalChildren.Count)return false;
-  var entry=((FrameworkElement)InternalChildren[index]).Tag as Entry;
-  return entry!=null&&entry.Body==null&&!expanded.Contains(entry);
+ FileTile Compact(int index){
+  if(index>=InternalChildren.Count)return null;
+  var tile=InternalChildren[index] as FileTile;
+  return tile!=null&&!expanded.Contains((Entry)tile.Tag)?tile:null;
+ }
+ static double Place(UIElement tile,double x,double y,double width,bool arrange){
+  if(arrange)tile.Arrange(new Rect(x,y,width,tile.DesiredSize.Height));
+  else tile.Measure(new Size(width,double.PositiveInfinity));
+  return tile.DesiredSize.Height;
  }
  double LayoutTiles(double width,bool arrange){
-  double left=0,right=0;
-  double usable=width-Gap;
-  double split=0;
+  double top=0;
   for(int i=0;i<InternalChildren.Count;i++){
-   var child=(FrameworkElement)InternalChildren[i];
-   var entry=child.Tag as Entry;
-   bool pair=width>=295&&Compact(i)&&(Compact(i-1)||Compact(i+1));
-   bool onRight=pair&&(right<left||right==left&&!entry.In);
-   // Change the split only where both lanes are clear. Otherwise the next
-   // tile must respect the width of its still-running neighbour.
-   if(pair&&(!Compact(i-1)||Math.Abs(left-right)<=12&&Compact(i+1))){
-    left=right=Math.Max(left,right);
-    int a=((FileTile)child).PreviewWeight;
-    int b=((FileTile)InternalChildren[i+1]).PreviewWeight;
-    bool wideLeft=onRight?a<b:a>=b;
+   var first=Compact(i);
+   var second=width>=295&&first!=null?Compact(i+1):null;
+   if(second!=null){
+    double usable=width-Gap;
+    int a=first.PreviewWeight,b=second.PreviewWeight;
     double narrow=Math.Max(138,Math.Floor(usable*(a==b ? .44 : .41)));
-    split=wideLeft?usable-narrow:narrow;
+    double split=a>=b?usable-narrow:narrow;
+    double left=Place(first,0,top,split,arrange);
+    double right=Place(second,split+Gap,top,usable-split,arrange);
+    top+=Math.Max(left,right);
+    i++;
+   }else{
+    double w=first==null?width:Math.Min(width,first.PreviewWeight>=2?292:238);
+    top+=Place(InternalChildren[i],0,top,w,arrange);
    }
-   double x=onRight?split+Gap:0;
-   double y=pair?Math.Min(left,right):Math.Max(left,right);
-   double w=pair?(onRight?usable-split:split):width;
-   if(!pair&&Compact(i)){
-    // Keep an isolated file aligned with the sender's chat bubbles.
-    w=Math.Min(width,((FileTile)child).PreviewWeight>=2?292:238);
-    x=entry.In?0:width-w;
-   }
-   if(arrange)child.Arrange(new Rect(x,y,w,child.DesiredSize.Height));
-   else child.Measure(new Size(w,double.PositiveInfinity));
-   // Each bubble already carries its own bottom margin.
-   double bottom=y+child.DesiredSize.Height;
-   if(!onRight)left=bottom;
-   if(!pair||onRight)right=bottom;
   }
-  return Math.Max(left,right);
+  return top;
  }
  protected override Size MeasureOverride(Size available){
   double width=double.IsInfinity(available.Width)?340:available.Width;

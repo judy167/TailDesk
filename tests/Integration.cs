@@ -29,9 +29,11 @@ partial class Desk{
   var strip=Get<ScrollViewer>("DeviceScroll");
   var buttons=S("Devices").Children.OfType<Button>().ToArray();
   Check(buttons.Length==3&&strip.ScrollableWidth==0&&strip.ComputedHorizontalScrollBarVisibility!=Visibility.Visible,"three devices fit without scrolling");
+  Check(buttons.Select(b=>b.Background.ToString()).Distinct().Count()==3,"distinct device colors");
   for(int i=0;i<buttons.Length;i++){
    var button=buttons[i];var peer=peers[i];
    var panel=(DockPanel)button.Content;
+   Check(button.Background==DeviceTint(peer.ID)&&button.BorderThickness.Left==(selected==peer.ID?2:1),"selection preserves peer tint");
    double left=button.TranslatePoint(new Point(),strip).X;
    Check(left>=-1&&left+button.ActualWidth<=strip.ViewportWidth+1,"device fully visible");
    Check(button.ToolTip.ToString().Contains(peer.Name)&&System.Windows.Automation.AutomationProperties.GetName(button).Contains(peer.Name),"hostname available on hover and to screen readers");
@@ -250,8 +252,9 @@ partial class Desk{
   Directory.CreateDirectory(Path.Combine(dir,"附件"));
   File.WriteAllText(Path.Combine(dir,"附件","中文 演示.txt"),"测试内容",new UTF8Encoding(false));
   // Use fresh files because the PDF renderer may retain a read-only mapping.
-  var p=Example("行程备忘.pdf","sample.pdf",null);
-  var t=Example("集合地点.txt",null,"我在东站南门等你。");
+  var savedPeers=peers;peers=DemoPeers();DrawPeers();
+  var p=Example("行程备忘.pdf","sample.pdf",null,"p2");
+  var t=Example("集合地点.txt",null,"我在东站南门等你。","p3");
   Until(()=>running.Count==0);
   Insert(Payload(p,previews[p]));Insert(Payload(t,previews[t]));
   var folders=new DataObject();folders.SetFileDropList(new System.Collections.Specialized.StringCollection{dir});
@@ -271,7 +274,8 @@ partial class Desk{
   Until(()=>running.Count==0);
   var bubbles=conversation.Children.OfType<Border>().Reverse().ToArray();
   Check(bubbles[0].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[1].HorizontalAlignment==HorizontalAlignment.Left,"conversation alignment");
-  Check(((Entry)bubbles[2].Tag).In&&bubbles[3].Tag==outgoingFile&&bubbles[3].Background.ToString()=="#F6FFFFFF"&&bubbles[2].Background.ToString()=="#F6FFFFFF","uniform white file cards in order");
+  Check(((Entry)bubbles[2].Tag).In&&bubbles[3].Tag==outgoingFile&&bubbles.Take(4).All(b=>b.Background==DeviceTint("p1")),"same device color for sent and received text and files");
+  Check(bubbles[4].Background==DeviceTint("p3")&&bubbles[5].Background==DeviceTint("p2"),"files match other devices");
   foreach(var tile in bubbles.Skip(2)){
    var item=(Entry)tile.Tag;
    var head=(DockPanel)((StackPanel)tile.Child).Children[0];
@@ -288,6 +292,7 @@ partial class Desk{
   Check(cards.Children.OfType<Border>().First()==original,"image preview must not rebuild an idle conversation");
   win.MaxHeight=1018;ToLatest();win.UpdateLayout();
   Snapshot("04-attachments",(FrameworkElement)win.Content);
+  peers=savedPeers;DrawPeers();
   var originalDraft=draft.Text;var count=items.Count;
   Reuse(outgoingFile);Until(()=>items.Count==count+1);
   Check(!busy&&draft.Text==originalDraft&&items.Last().File==sentFile,"add original without sending");
@@ -384,8 +389,9 @@ partial class Desk{
   Check(conversation.Children.OfType<Border>().Count(b=>((Entry)b.Tag).Body!=null&&((StackPanel)b.Child).Children.OfType<TextBoxBase>().Any()&&((StackPanel)b.Child).Children.Count==2)==3,"selectable text rows with header copy");
   Check(conversation.Children.OfType<Border>().Any(b=>((StackPanel)b.Child).Children.OfType<RichTextBox>().Any()),"received URL is clickable");
   var e=mem.Items.First(x=>x.File!=null);Check(Kind(e.Name)=="压缩包"&&File.Exists(e.File)&&win.Topmost,"receive zip");
-  Check(e.DeviceId=="p1"&&e.Device=="Studio-PC","sender resolved from partial path");
-  Check(Json().Serialize(HandleRequest(new Request{name="inbox"})).Contains("Studio-PC"),"inbox device metadata");
+  Until(()=>e.ColorHint=="p1");
+  Check(e.DeviceId==null&&e.Device==null&&EntryTint(e)==DeviceTint("p1"),"Windows color hint without Taildrop sender is visual only");
+  Check(mem.Items.Count==4&&conversation.Children.OfType<FileTile>().Single().Background==DeviceTint("p1"),"file matches text and device without another message");
   using(var f=File.OpenRead(e.File))using(var zip=new ZipArchive(f,ZipArchiveMode.Read)){
    Check(zip.GetEntry("示例资料/空目录/")!=null,"empty folder");
    using(var reader=new StreamReader(zip.GetEntry("示例资料/附件/中文 演示.txt").Open()))Check(reader.ReadToEnd()=="测试内容","exact zip contents");

@@ -140,12 +140,13 @@ partial class Desk {
    var phone=PhoneLabel(p);
    string state=p.Ready?"在线":p.Online?"不可用":"离线";
    var b=new Button{Height=32,Width=phone==null?54:62,Padding=Gap(0,0,0,0),Margin=Gap(0,0,5,0),
-    HorizontalContentAlignment=HorizontalAlignment.Center,Background=Color(chosen?"#302D30":"#0D272025"),
-    BorderBrush=Color(chosen?"#302D30":"#0D30292C"),ToolTip=p.Name+" · "+p.OS+" · "+state+(p.Ready?" · "+p.IP:"")};
+    HorizontalContentAlignment=HorizontalAlignment.Center,Background=DeviceTint(p.ID),
+    BorderThickness=new Thickness(chosen?2:1),BorderBrush=Color(chosen?"#38343D":"#150D1120"),
+    ToolTip=p.Name+" · "+p.OS+" · "+state+(p.Ready?" · "+p.IP:"")};
    ToolTipService.SetInitialShowDelay(b,180);
-   string fg=chosen?"White":p.Ready?"#2D292C":"#746C70";
+   string fg=p.Ready?"#26262D":"#645E65";
    var pan=new DockPanel();
-   pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?(chosen?"#58DC91":"#199258"):"#DA424B")});
+   pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?"#178550":"#DA424B")});
    if(phone!=null)pan.Children.Add(Label(phone,12,fg,chosen));
    else pan.Children.Add(new System.Windows.Shapes.Path{
     Width=18,Height=16,VerticalAlignment=VerticalAlignment.Center,Stroke=Color(fg),StrokeThickness=1.5,
@@ -197,7 +198,9 @@ partial class Desk {
    string detail=ent.When.ToLocalTime().ToString("MM-dd HH:mm")+" · "+(ent.Ok?Size(ent.Size):ent.Message);
    bool preview=ent.In&&ent.File!=null&&ent.Ok;
    Action click=()=>{if(preview){Tab(false);ShowEntry(ent);}else Explore(ent.File??folder);};
-   list.Children.Add(Row(ent.Name,detail,ent.Ok?(ent.In?"\uE896":"\uE898"):"\uE7BA","#50464B","#14A59A9F",preview?"预览":"定位",ent.File??folder,ent.In||ent.File!=null?click:null,true));
+   var row=Row(ent.Name,detail,ent.Ok?(ent.In?"\uE896":"\uE898"):"\uE7BA","#50464B","#14A59A9F",preview?"预览":"定位",ent.File??folder,ent.In||ent.File!=null?click:null,true);
+   row.Tag=ent;row.Background=EntryTint(ent);row.CornerRadius=new CornerRadius(13);
+   row.Margin=Gap(0,0,0,6);row.Padding=Gap(8,7,8,7);list.Children.Add(row);
   }
  }
  bool Record(Entry entry){
@@ -205,6 +208,7 @@ partial class Desk {
   entry.Pending=entry.In&&entry.Body==null;mem.Items.Insert(0,entry);
   foreach(var old in mem.Items.Where(x=>!x.Pending).Skip(200).ToArray())mem.Items.Remove(old);
   TrimPreviews();
+  ColorSlot(entry.DeviceId);
   bool saved=Save();
   if(!saved&&entry.Body!=null){mem.Items.Remove(entry);return false;}
   if(entry.In&&!exit&&!win.IsVisible){

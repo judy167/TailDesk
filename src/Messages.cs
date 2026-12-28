@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-// Only framed text travels here. File transfer stays with Taildrop and the API stays local.
+// Framed text and optional file color hints. Files stay with Taildrop and the API stays local.
 partial class Desk {
  const int MessagePort=49372, MaxMessage=65536;
  static readonly byte[] greeting=Encoding.ASCII.GetBytes("TailDesk/3\n");
@@ -62,10 +62,17 @@ partial class Desk {
     socket.ReceiveTimeout=6000;socket.SendTimeout=5000;
     using(var timeout=new Timer(_=>socket.Close(),null,15000,Timeout.Infinite))
     using(var stream=socket.GetStream()){
-     if(!ReceiveBytes(stream,greeting.Length).SequenceEqual(greeting))return;
+     var hello=ReceiveBytes(stream,greeting.Length);
+     bool color=hello.SequenceEqual(colorGreeting);
+     if(!color&&!hello.SequenceEqual(greeting))return;
      Peer peer=Trusted(ReadState(),local,remote);
      if(peer==null)return;
-     stream.Write(greeting,0,greeting.Length);
+     stream.Write(hello,0,hello.Length);
+     if(color){
+      var fileKey=ReceiveBytes(stream,32);
+      Ui(()=>{if(!exit&&listener==server)MatchFileColor(fileKey,peer.ID,null);});
+      return;
+     }
      byte[] id=ReceiveBytes(stream,16);
      int length=BitConverter.ToInt32(ReceiveBytes(stream,4),0);
      if(length<1||length>MaxMessage)return;
@@ -94,6 +101,7 @@ partial class Desk {
   if(entry.Ok&&item.TempDir!=null&&item.Thumbnail!=null)
    previews[entry]=new Preview{Image=item.Thumbnail as System.Windows.Media.Imaging.BitmapSource,RequestedWidth=972};
   Record(entry);
+  if(entry.Ok&&item.Bytes==null)SendFileColor(peer,item.Name,item.Size);
  }
  string SendText(Item it,Peer peer){
   if(!WindowsPeer(peer)){

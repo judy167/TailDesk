@@ -33,10 +33,10 @@ partial class Desk {
  Border Bubble(Entry item,StackPanel panel,Button copy){
   var header=new DockPanel{Margin=Gap(1,0,1,4)};
   DockPanel.SetDock(copy,Dock.Right);header.Children.Add(copy);
-  var clock=CardTime(item,item.In?"#837E82":"#607972");
+  var clock=CardTime(item,"#655F68");
   clock.HorizontalAlignment=HorizontalAlignment.Left;
   header.Children.Add(clock);panel.Children.Insert(0,header);
-  return new Border{Tag=item,Child=panel,Background=Color(item.In?"#F5FFFFFF":"#FFE1EFEB"),
+  return new Border{Tag=item,Child=panel,Background=EntryTint(item),
    HorizontalAlignment=item.In?HorizontalAlignment.Left:HorizontalAlignment.Right,MaxWidth=284,
    Margin=Gap(0,0,0,8),Padding=Gap(11,8,11,9),
    CornerRadius=item.In?new CornerRadius(15,15,15,4):new CornerRadius(15,15,4,15)};

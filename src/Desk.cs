@@ -30,7 +30,7 @@ class Peer {
 class State { public string BackendState; public Peer Self; public Dictionary<string,Peer> Peer; }
 class Part { public string ID,Name,PartialPath,FinalPath,Started,PeerID; public long Sent,DeclaredSize,Received; public bool Done,Finished; }
 class Notice { public Part[] IncomingFiles,OutgoingFiles; }
-class Entry {public string Name,File,Device,DeviceId,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending,Folder; public long Size;}
+class Entry {public string Name,File,Device,DeviceId,ColorHint,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending,Folder; public long Size;}
 class Item {
  public Guid Token;
  public string Name,File,TempDir;
@@ -41,7 +41,11 @@ class Item {
  public long Size;
  public ImageSource Thumbnail;
 }
-class Memory { public string Directory; public List<Entry> Items=new List<Entry>(); }
+class Memory {
+ public string Directory;
+ public List<Entry> Items=new List<Entry>();
+ public Dictionary<string,int> DeviceColors=new Dictionary<string,int>();
+}
 partial class Desk {
  static readonly string root=AppDomain.CurrentDomain.BaseDirectory;
  static string cli=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"Tailscale","tailscale.exe");
@@ -128,6 +132,7 @@ partial class Desk {
    try{mem=Json().Deserialize<Memory>(File.ReadAllText(store))??new Memory();if(mem.Items==null)mem.Items=new List<Entry>();}
    catch{mem=new Memory();Note("本地记录读取失败");}
   }
+  if(mem.DeviceColors==null)mem.DeviceColors=new Dictionary<string,int>();
   draft=Get<TextBox>("Draft");
   if(!testing){
    if(!string.IsNullOrEmpty(mem.Directory)&&Path.IsPathRooted(mem.Directory))inbox=mem.Directory;
@@ -204,13 +209,16 @@ partial class Desk {
   ready=state!=null&&state.BackendState=="Running"&&state.Self!=null;
   Toggle();
   peers=ready&&state.Peer!=null?state.Peer.Values.Where(p=>p.ID!=null&&p.ID!=state.Self.ID).OrderByDescending(p=>p.Ready).ThenByDescending(p=>p.Online).ThenBy(p=>p.Name).ToList():new List<Peer>();
+  int assigned=mem.DeviceColors.Count;
+  foreach(var p in peers.OrderBy(x=>x.ID,StringComparer.Ordinal))ColorSlot(p.ID);
+  if(mem.DeviceColors.Count!=assigned&&mem.Items.Count>0)Save();
   ResolveDevices();
   Listen(state);
   if(!busy&&!peers.Any(p=>p.ID==selected&&p.Ready))selected="";
   if(!busy&&initial&&selected==""&&peers.Count(p=>p.Ready)==1)selected=peers.First(p=>p.Ready).ID;
   if(ready)initial=false;
   var hash=string.Join("|",peers.Select(p=>p.ID+p.Name+p.OS+p.IP+p.Online+p.TaildropTarget))+ready+selected+busy;
-  if(lastPeers!=hash){DrawPeers();lastPeers=hash;}
+  if(lastPeers!=hash){DrawPeers();RefreshTints();lastPeers=hash;}
   if(!busy)Footer();
  }
  static string Size(long n){

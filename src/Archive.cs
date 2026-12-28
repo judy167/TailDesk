@@ -142,8 +142,10 @@ partial class Desk {
    }
    string message=archived?"已保存到收件目录":path!=null?"未归档，文件仍在下载目录":"未能定位，请检查下载目录";
    var sender=SenderId(f);
-   Record(new Entry{Name=name,File=path,Size=bytes,When=DateTime.Now,In=true,Ok=archived,Message=message,
-    DeviceId=sender,Device=DeviceName(sender)});
+   var receipt=new Entry{Name=name,File=path,Size=bytes,When=DateTime.Now,In=true,Ok=archived,Message=message,
+    DeviceId=sender,Device=DeviceName(sender)};
+   MatchFileColor(FileKey(f.Name,bytes),sender,receipt);
+   Record(receipt);
   }finally{archiving--;}
  }
 }
