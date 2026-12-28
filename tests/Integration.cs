@@ -183,7 +183,7 @@ partial class Desk{
   draft.Text=previousDraft;
   RecordSent(TextItem("收到，八点半见。"),new Peer{HostName="Studio-PC",ID="p1",OS="windows"},null);
   win.UpdateLayout();
-  var rows=S("Cards").Children.OfType<Border>().ToArray();
+  var rows=conversation.Children.OfType<Border>().ToArray();
   var panel=(StackPanel)rows[0].Child;
   var copy=((DockPanel)panel.Children[0]).Children.OfType<Button>().Single();
   var box=panel.Children.OfType<RichTextBox>().Single();
@@ -208,9 +208,9 @@ partial class Desk{
   Check(!win.IsVisible&&!win.Topmost,"hotkey dismisses alert");
   var file=Example("链接.txt",null,body);
   CheckReminder();
-  Check(S("Cards").Children.OfType<Border>().Count()==3,"file reopens panel once");
+  Check(conversation.Children.OfType<Border>().Count()==3,"file reopens panel once");
   Until(()=>running.Count==0);
-  Check(((StackPanel)S("Cards").Children.OfType<Border>().Last().Child).Children.OfType<RichTextBox>().Any(),"text file link preview");
+  Check(((StackPanel)conversation.Children.OfType<Border>().Last().Child).Children.OfType<RichTextBox>().Any(),"text file link preview");
   Ack(file);
   mem.Items.Clear();mem.Items.AddRange(original);DrawCards();
  }
@@ -250,14 +250,14 @@ partial class Desk{
   Record(new Entry{In=true,Ok=true,Name="文字",Device="Studio-PC",DeviceId="p1",When=DateTime.Now,Body="清单更新好了，明天几点出发？"});
   RecordSent(TextItem("八点半，车站见。"),desktop,null);
   Until(()=>running.Count==0);
-  var bubbles=S("Cards").Children.OfType<Border>().Reverse().ToArray();
+  var bubbles=conversation.Children.OfType<Border>().Reverse().ToArray();
   Check(bubbles[0].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[1].HorizontalAlignment==HorizontalAlignment.Left,"conversation alignment");
-  Check(bubbles[2].HorizontalAlignment==HorizontalAlignment.Left&&bubbles[3].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[3].Tag==outgoingFile,"file alignment and order");
+  Check(((Entry)bubbles[2].Tag).In&&bubbles[3].Tag==outgoingFile&&bubbles[3].Background.ToString()!=bubbles[2].Background.ToString(),"file direction, color and order");
   Check(Route(outgoingFile)=="我 → Studio-PC"&&!CanRead(outgoingFile)&&SameSource(outgoingFile),"outgoing file separated from inbox");
   selected="";ReplyTo(outgoingFile);Check(selected=="p1"&&draft.Text==previews[t].Text&&items.Count==2,"reply selects destination, preserves draft");
   // Let the image's initial DPI notification bubble to the real window
   // handler. A static inbox must retain its visual tree after layout.
-  var cards=S("Cards");var original=cards.Children.OfType<Border>().First();
+  var cards=conversation;var original=cards.Children.OfType<Border>().First();
   win.UpdateLayout();
   var settled=Stopwatch.StartNew();
   Until(()=>settled.ElapsedMilliseconds>=300||cards.Children.OfType<Border>().First()!=original);
@@ -330,7 +330,7 @@ partial class Desk{
    Until(()=>test.HasExited);
    Check(test.ExitCode==0,"Windows receive process");
    Check(mem.Items.Count(x=>!x.In&&x.Body=="正文与文件一起发送")==1&&mem.Items.Count(x=>x.In&&x.Body=="已收到，回程见！")==1,"Windows two-way delivery");
-   var rows=S("Cards").Children.OfType<Border>().Where(b=>((Entry)b.Tag).Body!=null).ToArray();
+   var rows=conversation.Children.OfType<Border>().Where(b=>((Entry)b.Tag).Body!=null).ToArray();
    Check(rows.Any(b=>b.HorizontalAlignment==HorizontalAlignment.Right)&&rows.Any(b=>b.HorizontalAlignment==HorizontalAlignment.Left),"visible two-way conversation");
    Until(()=>lastNote=="");
   }
@@ -357,8 +357,8 @@ partial class Desk{
   var result=Json().Serialize(HandleRequest(new Request{name="read_received",id=text[1].EntryId}));
   Check(result.Contains("第二行"),"AI reads message");
   Until(()=>running.Count==0);
-  Check(S("Cards").Children.OfType<Border>().Count(b=>((Entry)b.Tag).Body!=null&&((StackPanel)b.Child).Children.OfType<TextBoxBase>().Any()&&((StackPanel)b.Child).Children.Count==2)==3,"selectable text rows with header copy");
-  Check(S("Cards").Children.OfType<Border>().Any(b=>((StackPanel)b.Child).Children.OfType<RichTextBox>().Any()),"received URL is clickable");
+  Check(conversation.Children.OfType<Border>().Count(b=>((Entry)b.Tag).Body!=null&&((StackPanel)b.Child).Children.OfType<TextBoxBase>().Any()&&((StackPanel)b.Child).Children.Count==2)==3,"selectable text rows with header copy");
+  Check(conversation.Children.OfType<Border>().Any(b=>((StackPanel)b.Child).Children.OfType<RichTextBox>().Any()),"received URL is clickable");
   var e=mem.Items.First(x=>x.File!=null);Check(Kind(e.Name)=="压缩包"&&File.Exists(e.File)&&win.Topmost,"receive zip");
   Check(e.DeviceId=="p1"&&Route(e)=="Studio-PC → 我","sender resolved from partial path");
   Check(Json().Serialize(HandleRequest(new Request{name="inbox"})).Contains("Studio-PC"),"inbox device metadata");

@@ -29,8 +29,9 @@ partial class Desk {
   var header=new DockPanel{Margin=Gap(1,0,1,4)};
   if(copy!=null){DockPanel.SetDock(copy,Dock.Right);header.Children.Add(copy);}
   var clock=Label(item.When.ToLocalTime().ToString("HH:mm"),11,item.In?"#837E82":"#607972");
-  DockPanel.SetDock(clock,Dock.Right);clock.Margin=Gap(12,0,0,0);header.Children.Add(clock);
+  DockPanel.SetDock(clock,Dock.Right);clock.Margin=Gap(item.Body==null?5:12,0,0,0);header.Children.Add(clock);
   var route=Label(Route(item),11,item.In?"#676268":"#42635B",true);
+  if(item.Body==null){route.TextWrapping=TextWrapping.Wrap;route.MaxHeight=34;}
   route.ToolTip=Route(item);
   if(!history&&!string.IsNullOrEmpty(item.DeviceId)){
    route.ToolTip=Route(item)+" · 点击切换回复设备";
@@ -43,7 +44,10 @@ partial class Desk {
    Margin=Gap(0,0,0,8),Padding=Gap(11,8,11,9),
    CornerRadius=item.In?new CornerRadius(15,15,15,4):new CornerRadius(15,15,4,15)};
  }
+ Mosaic conversation;
  void InitConversation(){
+  conversation=new Mosaic(expanded);
+  S("Cards").Children.Add(conversation);
   Click("Earlier",LoadEarlier);Click("Latest",ToLatest);
   T("LogName").MouseLeftButtonUp+=(s,e)=>{
    if(history)return;
@@ -82,7 +86,7 @@ partial class Desk {
   limit=Math.Max(limit,mem.Items.Where(InConversation).TakeWhile(x=>x!=entry).Count()+1);
   if(!entry.Pending)expanded.Add(entry);
   followLatest=false;DrawCards();win.UpdateLayout();
-  var row=S("Cards").Children.OfType<Border>().FirstOrDefault(b=>b.Tag==entry);
+  var row=conversation.Children.OfType<Border>().FirstOrDefault(b=>b.Tag==entry);
   if(row!=null)row.BringIntoView();
  }
  static FrameworkElement DayLabel(DateTime when){
@@ -93,7 +97,7 @@ partial class Desk {
  void AppendConversation(Entry entry){
   // Keep existing bubbles alive so incoming messages don't clear text
   // selection or restart preview work while the user reads older messages.
-  var list=S("Cards");
+  var list=conversation;
   var rows=list.Children.OfType<Border>().ToList();
   if(!followLatest&&(entry.In||!busy)){
    unseen++;if(rows.Count>=limit)limit++;
@@ -121,7 +125,7 @@ partial class Desk {
  }
  void DrawCards(){
   if(history)return;
-  var list=S("Cards");list.Children.Clear();
+  var list=conversation;list.Children.Clear();
   var entries=mem.Items.Where(InConversation).ToList();
   Get<Border>("Reader").Visibility=Vis(entries.Count>0);
   ConversationTitle();
@@ -133,7 +137,7 @@ partial class Desk {
   }
  }
  void UpdateFileRow(Entry item){
-  var list=S("Cards");
+  var list=conversation;
   var row=list.Children.OfType<Border>().FirstOrDefault(x=>x.Tag==item);
   if(row==null)return;
   int index=list.Children.IndexOf(row);

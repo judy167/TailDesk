@@ -141,7 +141,7 @@ partial class Desk {
 
   Click("Compose",()=>Tab(false));Click("Log",()=>Tab(!history));
   var scroll=Get<ScrollViewer>("DeviceScroll");scroll.PreviewMouseWheel+=(s,e)=>{scroll.ScrollToHorizontalOffset(scroll.HorizontalOffset-e.Delta);e.Handled=true;};
-  Click("Clean",()=>{if(!Equals(B("Clean").Content,"确认清空")){B("Clean").Content="确认清空";return;}mem.Items.RemoveAll(x=>!x.Pending);TrimPreviews();S("Cards").Children.Clear();B("Clean").Content="清空记录";Save();DrawLog();});
+  Click("Clean",()=>{if(!Equals(B("Clean").Content,"确认清空")){B("Clean").Content="确认清空";return;}mem.Items.RemoveAll(x=>!x.Pending);TrimPreviews();conversation.Children.Clear();B("Clean").Content="清空记录";Save();DrawLog();});
   Click("Pick",Pick);
   Click("Send",()=>{if(busy)Stop();else Send();});
   win.PreviewDragOver+=(s,e)=>{bool ok=Accepts(e.Data);e.Effects=ok?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;if(ok){if(history)Tab(false);Drag(true);}};
