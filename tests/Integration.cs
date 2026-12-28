@@ -102,7 +102,15 @@ partial class Desk{
   string library=Path.Combine(browsePath,"资料库");
   Directory.CreateDirectory(Path.Combine(library,"示例资料"));
   File.WriteAllText(Path.Combine(library,"清单.txt"),"测试内容");
-  AcceptPaths(new[]{Path.Combine(library,"示例资料"),Path.Combine(library,"清单.txt")},peers.First(x=>x.ID==selected));
+  var paths=new[]{Path.Combine(library,"示例资料"),Path.Combine(library,"清单.txt")};
+  var pickerDevice=peers.First(x=>x.ID==selected);
+  draft.Text="保留原来的草稿";
+  Add(new[]{Path.Combine(root,"mixed","数据.bin")});
+  int records=mem.Items.Count;
+  AcceptPaths(paths,pickerDevice,true);
+  Check(!busy&&items.Count==3&&items[1].Folder&&draft.Text=="保留原来的草稿"&&mem.Items.Count==records,"confirm adds to existing draft without sending");
+  RemoveItems(items.ToArray());draft.Clear();
+  AcceptPaths(paths,pickerDevice,false);
   Check(busy,"mixed native selection sends immediately");
   Until(()=>!busy&&!checking);
   Check(items.Count==0&&lastNote.StartsWith("已成功发送"),"picker mixed folder + file");

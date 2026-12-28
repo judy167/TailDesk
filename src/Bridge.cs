@@ -202,7 +202,7 @@ partial class Desk {
      if(method=="initialize"){
       string version=Str(prm,"protocolVersion");
       if(!new[]{"2024-11-05","2025-03-26","2025-06-18","2025-11-25"}.Contains(version))version="2025-11-25";
-      result=new {protocolVersion=version,capabilities=new {tools=new Map()},serverInfo=new {name="TailDesk",version="3.1.0"}};
+      result=new {protocolVersion=version,capabilities=new {tools=new Map()},serverInfo=new {name="TailDesk",version=typeof(Desk).Assembly.GetName().Version.ToString(3)}};
      }else if(method=="ping")result=new Map();
      else if(method=="tools/list")result=ToolsList();
      else if(method=="tools/call"){

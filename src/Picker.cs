@@ -14,13 +14,14 @@ partial class Desk {
   dialog=true;
   try{
    var picker=new AttachmentDialog();
-   var paths=picker.Show(new WindowInteropHelper(win).Handle,device==null?"添加附件":"发送给 "+device.Name);
-   if(paths!=null&&paths.Length>0)AcceptPaths(paths,device);
+   var paths=picker.Show(new WindowInteropHelper(win).Handle,device==null?null:"发送给 "+device.Name);
+   if(paths!=null&&paths.Length>0)AcceptPaths(paths,device,picker.AddOnly);
   }catch(Exception){Note("无法打开系统选择窗口，请重试或拖入文件");}
   finally{dialog=false;}
  }
- void AcceptPaths(string[] paths,Peer device){
+ void AcceptPaths(string[] paths,Peer device,bool addOnly){
   int before=items.Count;Add(paths);
+  if(addOnly)return;
   if(device!=null&&device.ID==selected&&items.Count==before+paths.Length&&B("Send").IsEnabled)Send();
  }
 }
@@ -32,10 +33,14 @@ sealed class AttachmentDialog:IPickerEvents {
  const uint ForceFileSystem=0x40,AllowMultiSelect=0x200,PathMustExist=0x800,FileMustExist=0x1000,
   NoChangeDir=8,NoRecent=0x02000000,NoDereference=0x00100000;
  const uint KeyDown=0x100,Command=0x111,Destroy=0x82;
+ const int AddId=0x5A7B;
+ const uint LayoutMessage=0x8000+0x53;
  const int Cancelled=unchecked((int)0x800704C7);
  const uint FileSystemPath=0x80058000;
  IOpenDialog dialog;
- IntPtr window;
+ IntPtr window,confirm,send,cancel;
+ bool layoutQueued,layoutActive;
+ public bool AddOnly {get;private set;}
  string[] accepted;
  readonly Subclass procedure;
  readonly HashSet<IntPtr> attached=new HashSet<IntPtr>();
@@ -46,7 +51,8 @@ sealed class AttachmentDialog:IPickerEvents {
   try{
    uint flags;dialog.GetOptions(out flags);
    dialog.SetOptions(flags|ForceFileSystem|AllowMultiSelect|PathMustExist|FileMustExist|NoChangeDir|NoRecent|NoDereference);
-   dialog.SetTitle("选择文件和文件夹");dialog.SetOkButtonLabel(label);
+   AddOnly=string.IsNullOrEmpty(label);
+   dialog.SetTitle("选择文件和文件夹");dialog.SetOkButtonLabel(AddOnly?"确认":label);
    if(start!=null){
     var iid=typeof(IPickerItem).GUID;IPickerItem folder;
     SHCreateItemFromParsingName(start,IntPtr.Zero,ref iid,out folder);
@@ -92,16 +98,19 @@ sealed class AttachmentDialog:IPickerEvents {
   }catch(COMException){}
   dialog.GetSelectedItems(out selected);return selected;
  }
- bool ConfirmFolders(){
+ bool AcceptSelection(bool queueOnly){
   try{
    var selected=Selection();
    if(selected==null)return false;
    var paths=Paths(selected);
-   if(paths==null||!paths.Any(Directory.Exists))return false;
+   if(paths==null||paths.Length==0)return false;
+   if(!queueOnly&&!paths.Any(Directory.Exists))return false;
+   if(queueOnly&&paths.Any(p=>!File.Exists(p)&&!Directory.Exists(p)))return false;
    if(paths.Any(p=>Directory.Exists(p)&&Directory.GetParent(p)==null))return false;
    // End the native dialog outside its current input callback. Its standard
    // result only represents files, so keep the confirmed paths separately.
    if(!PostMessage(window,0x10,IntPtr.Zero,IntPtr.Zero))return false;
+   if(queueOnly)AddOnly=true;
    accepted=paths;return true;
   }catch{accepted=null;return false;}
  }
@@ -117,17 +126,54 @@ sealed class AttachmentDialog:IPickerEvents {
  [DllImport("user32.dll")]static extern IntPtr GetFocus();
  [DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
  [DllImport("user32.dll")]static extern short GetKeyState(int key);
+ [StructLayout(LayoutKind.Sequential)]
+ struct Rect {public int Left,Top,Right,Bottom;}
+ [DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr h,out Rect bounds);
+ [DllImport("user32.dll")]static extern int MapWindowPoints(IntPtr from,IntPtr to,ref Rect bounds,uint count);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]
+ static extern IntPtr CreateWindowEx(int ex,string type,string caption,int style,int x,int y,int width,int height,IntPtr parent,IntPtr id,IntPtr instance,IntPtr param);
+ [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr h,uint message,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int width,int height,uint flags);
  [DllImport("shell32.dll",CharSet=CharSet.Unicode,PreserveSig=false)]
  static extern void SHCreateItemFromParsingName(string path,IntPtr bind,ref Guid id,out IPickerItem item);
  static string ClassOf(IntPtr h){var name=new StringBuilder(128);GetClassName(h,name,name.Capacity);return name.ToString();}
  void Attach(IntPtr h){
   if(h!=IntPtr.Zero&&!attached.Contains(h)&&SetWindowSubclass(h,procedure,Id,UIntPtr.Zero))attached.Add(h);
  }
+ void LayoutButtons(){
+  if(AddOnly||layoutActive||window==IntPtr.Zero)return;
+  layoutActive=true;
+  try{
+   send=GetDlgItem(window,1);cancel=GetDlgItem(window,2);
+   Rect ok,back;
+   if(!GetWindowRect(send,out ok)||!GetWindowRect(cancel,out back))return;
+   MapWindowPoints(IntPtr.Zero,window,ref ok,2);MapWindowPoints(IntPtr.Zero,window,ref back,2);
+   int width=back.Right-back.Left,height=back.Bottom-back.Top;
+   if(width<=0||height<=0||back.Left<width*2)return;
+   int gap=Math.Max(4,width/8),middle=back.Left-gap-width;
+   int sendWidth=Math.Min(ok.Right-ok.Left,middle-gap*2);
+   if(sendWidth<=0)return;
+   if(confirm==IntPtr.Zero){
+    // A standard push button in the native dialog's own tab order.
+    confirm=CreateWindowEx(0,"BUTTON","确认",0x40010000,middle,back.Top,width,height,window,new IntPtr(AddId),IntPtr.Zero,IntPtr.Zero);
+    if(confirm==IntPtr.Zero)return;
+    Attach(send);Attach(cancel);
+   }
+   SendMessage(confirm,0x30,SendMessage(cancel,0x31,IntPtr.Zero,IntPtr.Zero),IntPtr.Zero);
+   SetWindowPos(send,IntPtr.Zero,middle-gap-sendWidth,back.Top,sendWidth,height,0x14);
+   SetWindowPos(confirm,send,middle,back.Top,width,height,0x50);
+  }finally{layoutActive=false;}
+ }
+ void QueueLayout(){
+  if(!layoutActive&&!layoutQueued&&!AddOnly&&window!=IntPtr.Zero)
+   layoutQueued=PostMessage(window,LayoutMessage,IntPtr.Zero,IntPtr.Zero);
+ }
  void AttachView(){
   if(window==IntPtr.Zero){
    ((IPickerWindow)dialog).GetWindow(out window);
    if(window==IntPtr.Zero)return;
    Attach(window);
+   QueueLayout();
   }
   EnumChildWindows(window,(view,p)=>{
    if(ClassOf(view)=="SHELLDLL_DefView"){
@@ -141,13 +187,20 @@ sealed class AttachmentDialog:IPickerEvents {
    return true;
   },IntPtr.Zero);
  }
- bool ViewFocused(){var focus=GetFocus();return focus!=window&&attached.Contains(focus);}
+ bool ViewFocused(){var focus=GetFocus();return focus!=window&&focus!=send&&focus!=cancel&&attached.Contains(focus);}
  IntPtr Intercept(IntPtr h,uint message,IntPtr w,IntPtr l,UIntPtr id,UIntPtr data){
   if(message==Destroy){attached.Remove(h);RemoveWindowSubclass(h,procedure,id);}
-  else if(message==Command&&h==window&&w.ToInt64()==1&&l==GetDlgItem(window,1)&&l!=IntPtr.Zero){
-   if(ConfirmFolders())return new IntPtr(1);
+  else if(h==window&&message==LayoutMessage){
+   layoutQueued=false;LayoutButtons();return IntPtr.Zero;
+  }else if((h==window&&(message==5||message==0x18||message==0x02E0))||
+           ((h==send||h==cancel)&&message==0x47)){
+   QueueLayout();
+  }else if(h==window&&message==Command&&w.ToInt64()==AddId&&l==confirm&&confirm!=IntPtr.Zero){
+   AcceptSelection(true);return new IntPtr(1);
+  }else if(message==Command&&h==window&&w.ToInt64()==1&&l==GetDlgItem(window,1)&&l!=IntPtr.Zero){
+   if(AcceptSelection(false))return new IntPtr(1);
   }else if(message==KeyDown&&w.ToInt64()==13&&ViewFocused()&&GetKeyState(0x12)>=0){
-   if(ConfirmFolders())return IntPtr.Zero;
+   if(AcceptSelection(false))return IntPtr.Zero;
   }
   return DefSubclassProc(h,message,w,l);
  }
