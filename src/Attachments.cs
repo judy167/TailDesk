@@ -45,42 +45,6 @@ partial class Desk {
   }
   var f=new FileInfo(path);return new Item{File=f.FullName,Name=f.Name,Size=f.Length};
  }
- void Add(IEnumerable<string> paths){
-  if(busy)return;
-  if(history)Tab(false);int skipped=0;
-  foreach(var path in paths){
-   try{
-    var it=Attachment(path);
-    if(items.Any(x=>string.Equals(x.File,it.File,StringComparison.OrdinalIgnoreCase))){skipped++;continue;}
-    items.Add(it);
-   }catch{skipped++;}
-  }
-  lastNote=skipped==0?"":"跳过 "+skipped+" 个重复项、链接或不可读取项";DrawQueue();
-  if(!testing)draft.Focus();
- }
- void DrawQueue(){
-  var list=Get<WrapPanel>("Queue");list.Children.Clear();
-  foreach(var it in items){
-   var item=it;
-   string ext=Path.GetExtension(it.Name).TrimStart('.').ToUpperInvariant();
-   string title=it.Bytes!=null?Encoding.UTF8.GetString(it.Bytes):it.Folder?Path.GetFileName(it.File)+"  →  "+it.Name:it.Name;
-   string tip=title+(it.Folder?"\n发送时压缩，保留目录结构":"\n"+Size(it.Size))+(it.File==null?"":"\n"+it.File);
-   var b=new Border{CornerRadius=new CornerRadius(10),Background=Color(current==it?"#F6DDE2":"#F1EFF0"),Padding=Gap(7,4,2,4),Margin=Gap(0,1,5,3),ToolTip=tip};
-   ToolTipService.SetInitialShowDelay(b,160);ToolTipService.SetShowDuration(b,30000);
-   var row=new StackPanel{Orientation=Orientation.Horizontal};
-   string symbol=it.Folder?"\uE8B7":it.Bytes!=null?"\uE8C8":Kind(it.Name)=="图片"?"\uEB9F":ext=="PDF"?"\uEA90":"\uE7C3";
-   var icon=Glyph(symbol,15,ext=="PDF"?"#A74353":"#393437");row.Children.Add(icon);
-   var tag=Label(it.Bytes!=null?"文字":ext.Length>0&&ext.Length<=5?ext:"文件",10,"#4F484D",true);tag.Margin=Gap(4,0,3,0);row.Children.Add(tag);
-   var x=new Button{Style=(Style)win.Resources["square"],Content="\uE8BB",FontSize=10,Width=21,Height=21,IsEnabled=!busy,ToolTip="移除 "+title};
-   System.Windows.Automation.AutomationProperties.SetName(x,"移除 "+title);
-   x.Click+=(s,e)=>{items.Remove(item);lastNote="";DrawQueue();};
-   row.Children.Add(x);b.Child=row;list.Children.Add(b);
-  }
-  if(items.Count>1&&!busy)list.Children.Add(Small("清空",()=>{items.Clear();lastNote="";DrawQueue();}));
-  Get<ScrollViewer>("Filled").Visibility=Vis(items.Count!=0);
-  B("Pick").IsEnabled=!busy;
-  if(!busy)Footer();
- }
  static string Scratch(){
   string baseDir=Path.GetDirectoryName(store);
   if(testing)baseDir=root;
@@ -133,20 +97,6 @@ partial class Desk {
   catch(Exception ex){return "打包失败 · "+ex.GetBaseException().Message;}
   finally{
    try{if(File.Exists(zip))File.Delete(zip);Directory.Delete(work,false);}catch{}
-  }
- }
- bool Accepts(IDataObject data){
-  return !busy&&(data.GetDataPresent(DataFormats.FileDrop)||data.GetDataPresent(DataFormats.UnicodeText));
- }
- void Insert(IDataObject data){
-  if(!Accepts(data))return;
-  if(history)Tab(false);
-  if(data.GetDataPresent(DataFormats.FileDrop))Add((string[])data.GetData(DataFormats.FileDrop));
-  else{
-   var txt=data.GetData(DataFormats.UnicodeText) as string;
-   if(string.IsNullOrEmpty(txt))return;
-   var pos=draft.SelectionStart;draft.SelectedText=txt;draft.CaretIndex=Math.Min(draft.Text.Length,pos+txt.Length);
-   if(!testing)draft.Focus();
   }
  }
  void AttachDrag(Border card,Entry item,Preview preview){

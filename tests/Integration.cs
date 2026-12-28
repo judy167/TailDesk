@@ -12,30 +12,57 @@ using System.Linq;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 partial class Desk{
- bool pickerDone;
- void ExercisePicker(Window box,ListView list,Button button,Action<Choice> open){
-  box.WindowStartupLocation=WindowStartupLocation.Manual;box.Left=box.Top=-4500;box.ShowActivated=false;
-  var clock=Stopwatch.StartNew();
-  var tick=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromMilliseconds(80)};
-  int step=0;
-  tick.Tick+=(s,e)=>{
-   if(clock.Elapsed.TotalSeconds>6){tick.Stop();box.DialogResult=false;return;}
-   if(!list.IsEnabled)return;
-   if(step==0){
-    var dir=list.Items.Cast<Choice>().FirstOrDefault(x=>x.FileName=="资料库");
-    if(dir==null)return;
-    step++;open(dir);return;
-   }
-   if(list.Items.Count!=2)return;
-   list.SelectAll();
-   if(!button.IsEnabled)return;
-   tick.Stop();pickerDone=list.SelectedItems.Cast<Choice>().Count(c=>c.IsFolder)==1;
-   Snapshot("05-picker",(FrameworkElement)box.Content);
-   button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-  };
-  box.Loaded+=(s,e)=>tick.Start();
+ void TestPaste(){
+  items.Clear();draft.Clear();DrawQueue();
+  var paths=new System.Collections.Specialized.StringCollection();
+  var library=Path.Combine(root,"mixed");
+  Directory.CreateDirectory(library);
+  foreach(string name in new[]{"周会纪要.pdf","项目资料.xlsx","声音.wav","无扩展名","安装.exe","脚本.py","备份.zip","内容.verylongtype","数据.bin"}){
+   string file=Path.Combine(library,name);File.WriteAllText(file,"测试内容");paths.Add(file);
+  }
+  paths.Add(library);
+  var data=new DataObject();data.SetFileDropList(paths);data.SetText("not an extra message");
+  Insert(data);Insert(data);
+  Check(items.Count==paths.Count&&draft.Text==""&&items.Last().Folder,"arbitrary mixed files, no duplicate fallback");
+  var mod=System.Windows.Input.ModifierKeys.Control;
+  SelectItem(items[0],mod);SelectItem(items[2],mod);
+  Check(marked.Count==2&&MarkedData().GetFileDropList()[1]==items[2].File,"copy nonadjacent items");
+  SelectItem(items[5],System.Windows.Input.ModifierKeys.Shift);
+  Check(marked.Count==4,"range selection");
+  Check(win.FindName("SelectAll")==null,"no select-all step");
+  RemoveItems(marked.ToArray());Check(items.Count==6&&File.Exists(paths[2]),"remove only marked, keep source");
+  RemoveItems(items.ToArray());
+  var text=new DataObject();text.SetText("https://example.com/notes");
+  Insert(text);Check(T("LinkMark").Visibility==Visibility.Visible,"URL stays editable");
+  var bitmap=new System.Windows.Media.Imaging.BitmapImage(new Uri(Path.Combine(root,"sample.png")));
+  var image=new DataObject();image.SetImage(bitmap);
+  Check(Accepts(image),"bitmap recognized");Insert(image);
+  Check(items.Count==1&&items[0].Shot&&items[0].TempDir!=null,"screenshot staged");
+  SelectItem(items[0],mod);
+  var copied=MarkedData();
+  Check(copied.ContainsImage()&&copied.GetFileDropList().Count==1,"screenshot copies as image and file");
+  ClearMarks();
+  var png=new DataObject();png.SetData("PNG",new MemoryStream(File.ReadAllBytes(Path.Combine(root,"sample.png"))),false);
+  Insert(png);Check(items.Count==2&&items[1].Shot,"raw PNG recognized");
+  string shot=items[1].File;RemoveItems(new[]{items[1]});Check(!File.Exists(shot),"removed screenshot cleaned");
+  var descriptors=new byte[4+592*3];descriptors[0]=3;
+  var names=new[]{"行程表.xlsx","预算.pdf","..\\bad.exe"};
+  for(int i=0;i<3;i++)Encoding.Unicode.GetBytes(names[i]).CopyTo(descriptors,4+592*i+72);
+  ImportDescriptors(descriptors,true,(index,s,size)=>{var bytes=Encoding.UTF8.GetBytes("测试内容");s.Write(bytes,0,bytes.Length);});
+  Check(items.Count==3&&items[1].Name==names[0]&&items[2].Name==names[1]&&temporary.Count==3,"virtual files and path safety");
+  Add(new[]{library});
+  Until(()=>items[0].Thumbnail!=null);win.UpdateLayout();
+  Snapshot("07-paste",(FrameworkElement)win.Content);
+  SelectItem(items[0],mod);SelectItem(items[2],mod);
+  Snapshot("08-select",(FrameworkElement)win.Content);
+  string sent=items[0].File;
+  draft.Clear();SelectItem(items[0],mod);SelectItem(items[2],mod);
+  Send();Until(()=>!busy&&!checking);
+  Check(items.Count==0&&!File.Exists(sent)&&lastNote.StartsWith("已成功发送 4 项"),"all attachments sent despite partial selection "+lastNote);
+  RemoveItems(items.ToArray());draft.Clear();Check(temporary.Count==0,"temporary cleanup");
  }
  void TestRelease(){
+  TestPaste();
   items.Clear();draft.Clear();DrawQueue();lastNote="";
   Check(PeerUpdate("{\"PeerChangedPatch\":[{\"Online\":true}]}")&&!PeerUpdate("{\"PeerChangedPatch\":[{\"Endpoints\":[]}]}"),"event filter");
   StartBridge();
@@ -71,11 +98,12 @@ partial class Desk{
   items.Clear();draft.Text=" \r\n\t";QueueDraft();Check(items.Count==0&&!HasDraft(),"skip blank");
   Check(!Directory.EnumerateFileSystemEntries(Scratch()).Any(),"clean temporary ZIP");
   File.Copy(Path.Combine(root,"wire.zip"),Path.Combine(root,"saved.zip"),true);
-  browsePath=Path.Combine(root,"picker");
+  string browsePath=Path.Combine(root,"picker");
   string library=Path.Combine(browsePath,"资料库");
   Directory.CreateDirectory(Path.Combine(library,"示例资料"));
   File.WriteAllText(Path.Combine(library,"清单.txt"),"测试内容");
-  Pick();Check(pickerDone&&busy,"picker navigation, multi-select and immediate send");
+  AcceptPaths(new[]{Path.Combine(library,"示例资料"),Path.Combine(library,"清单.txt")},peers.First(x=>x.ID==selected));
+  Check(busy,"mixed native selection sends immediately");
   Until(()=>!busy&&!checking);
   Check(items.Count==0&&lastNote.StartsWith("已成功发送"),"picker mixed folder + file");
   File.Copy(Path.Combine(root,"saved.zip"),Path.Combine(root,"wire.zip"),true);
@@ -97,10 +125,12 @@ partial class Desk{
    Until(()=>mixed.IsCompleted&&apiWorker==null);
    Check(mixed.Result.ContainsKey("job")&&tickets.First().State=="sent"&&!win.IsVisible,"silent mixed send "+tickets.First().Detail);
    Show();draft.Text=" \r\n  正文与文件一起发送";
-   Add(new[]{Path.Combine(dir,"附件","中文 演示.txt")});
+   Add(new[]{Path.Combine(dir,"附件","中文 演示.txt"),Path.Combine(root,"mixed","数据.bin")});
+   SelectItem(items[1],System.Windows.Input.ModifierKeys.Control);
+   Check(marked.Count==1&&items.Count==2,"partially marked mixed batch");
    Check(!ComposerEnter(System.Windows.Input.ModifierKeys.Shift)&&!busy,"shift enter stays in draft");
    Check(ComposerEnter(System.Windows.Input.ModifierKeys.None)&&busy,"enter sends");Until(()=>!busy&&!checking);
-   Check(lastNote.StartsWith("已成功发送")&&items.Count==0&&draft.Text=="","mixed UI batch "+lastNote);
+   Check(lastNote.StartsWith("已成功发送 3 项")&&items.Count==0&&draft.Text=="","mixed UI batch "+lastNote);
    Until(()=>test.HasExited);
    Check(test.ExitCode==0,"Windows receive process");
    Until(()=>lastNote=="");

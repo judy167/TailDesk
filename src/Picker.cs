@@ -1,122 +1,207 @@
 ﻿using System;
 using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Collections.Generic;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Input;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows.Interop;
 
-// A single view with separate navigation and acceptance actions for directories.
 partial class Desk {
- string browsePath;
- class Choice {
-  public string FileName{get;set;}
-  public string FullPath{get;set;}
-  public string Kind{get;set;}
-  public string Modified{get;set;}
-  public bool IsFolder{get;set;}
-  public override string ToString(){return FileName;}
- }
- static Choice[] ChoicesIn(string path){
-  var entries=new List<Choice>();
-  foreach(var f in new DirectoryInfo(path).EnumerateFileSystemInfos()){
-   try{
-    var attrs=f.Attributes;
-    if((attrs&(FileAttributes.Hidden|FileAttributes.System))!=0)continue;
-    bool dir=(attrs&FileAttributes.Directory)!=0;
-    entries.Add(new Choice{FileName=f.Name,FullPath=f.FullName,IsFolder=dir,
-     Kind=dir?"文件夹":Size(((FileInfo)f).Length),Modified=f.LastWriteTime.ToString("yyyy-MM-dd  HH:mm")});
-   }catch(IOException){}catch(UnauthorizedAccessException){}
-  }
-  return entries.OrderByDescending(f=>f.IsFolder).ThenBy(f=>f.FileName,StringComparer.CurrentCultureIgnoreCase).ToArray();
- }
- static GridViewColumn Column(string title,string property,double width){
-  return new GridViewColumn{Header=title,Width=width,DisplayMemberBinding=new System.Windows.Data.Binding(property)};
- }
  void Pick(){
   if(busy||dialog)return;
   if(history)Tab(false);
   var device=peers.FirstOrDefault(x=>x.ID==selected&&x.Ready);
-  var box=new Window{Owner=win,Title="选择文件和文件夹",Width=740,Height=492,MinWidth=510,MinHeight=345,
-   WindowStartupLocation=WindowStartupLocation.CenterScreen,Background=Color("#FAF9FA"),FontFamily=win.FontFamily,
-   FontSize=13,ShowInTaskbar=false};
-  box.Resources=win.Resources;
-  var layout=new DockPanel{Margin=new Thickness(14)};box.Content=layout;
-  var bar=new DockPanel{Margin=Gap(0,0,0,10)};DockPanel.SetDock(bar,Dock.Top);layout.Children.Add(bar);
-  var up=Small("上一级",null);bar.Children.Add(up);
-  var address=new TextBox{Padding=Gap(9,5,9,5),VerticalContentAlignment=VerticalAlignment.Center,Margin=Gap(8,0,0,0),BorderBrush=Color("#DCDADC")};
-  bar.Children.Add(address);
-  var foot=new DockPanel{Margin=Gap(0,11,0,0)};DockPanel.SetDock(foot,Dock.Bottom);layout.Children.Add(foot);
-  var accept=Small(device==null?"添加附件":"发送给 "+device.Name,null);accept.Background=Color("#302E33");accept.Foreground=Brushes.White;
-  accept.Padding=Gap(16,7,16,7);DockPanel.SetDock(accept,Dock.Right);foot.Children.Add(accept);
-  var dismiss=Small("取消",()=>box.DialogResult=false);dismiss.IsCancel=true;DockPanel.SetDock(dismiss,Dock.Right);foot.Children.Add(dismiss);
-  var note=Label("",12,"#635F64");foot.Children.Add(note);
-  var places=new StackPanel{Width=96,Margin=Gap(0,0,12,0)};
-  layout.Children.Add(new ScrollViewer{Content=places,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-  var grid=new GridView{AllowsColumnReorder=false};
-  var name=new GridViewColumn{Header="名称",Width=270,CellTemplate=(DataTemplate)win.Resources["choice"]};
-  grid.Columns.Add(name);grid.Columns.Add(Column("修改日期","Modified",150));grid.Columns.Add(Column("类型 / 大小","Kind",98));
-  var list=new ListView{View=grid,SelectionMode=SelectionMode.Extended,BorderBrush=Color("#E5E3E5"),Padding=new Thickness(3)};
-  list.ItemContainerStyle=(Style)win.Resources["choiceRow"];
-  list.SizeChanged+=(s,e)=>name.Width=Math.Max(170,list.ActualWidth-284);
-  layout.Children.Add(list);
-  string currentPath=null;int generation=0;string[] paths=null;
-  const string hint="双击进入文件夹，按住 Ctrl 可多选";
-  Action<string> visit=async path=>{
-   int request=++generation;
-   accept.IsEnabled=list.IsEnabled=false;note.Text="正在读取…";
-   try{
-    string full=Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Trim().Trim('"')));
-    var rows=await Task.Run(()=>ChoicesIn(full));
-    if(request!=generation)return;
-    currentPath=full;address.Text=full;list.ItemsSource=rows;note.Text=hint;
-    if(rows.Length>0)list.ScrollIntoView(rows[0]);
-   }catch{if(request==generation){note.Text="无法打开此目录";address.Text=currentPath??path;}}
-   finally{if(request==generation){list.IsEnabled=true;accept.IsEnabled=list.SelectedItems.Count>0;list.Focus();}}
-  };
-  Action<string,string> place=(title,path)=>{
-   var b=Small(title,()=>visit(path));b.HorizontalContentAlignment=HorizontalAlignment.Left;b.ToolTip=path;places.Children.Add(b);
-  };
-  place("桌面",Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-  place("下载",folder);place("文档",Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));place("收件",inbox);
-  foreach(string drive in Environment.GetLogicalDrives())place(drive,drive);
-  up.Click+=(s,e)=>{if(currentPath!=null){var parent=Directory.GetParent(currentPath);if(parent!=null)visit(parent.FullName);}};
-  Action confirm=()=>{
-   if(!list.IsEnabled||list.SelectedItems.Count==0)return;
-   paths=list.SelectedItems.Cast<Choice>().Select(c=>c.FullPath).ToArray();
-   browsePath=currentPath;box.DialogResult=true;
-  };
-  accept.Click+=(s,e)=>confirm();
-  list.SelectionChanged+=(s,e)=>{
-   int n=list.SelectedItems.Count;
-   accept.IsEnabled=n!=0&&list.IsEnabled;note.Text=n==0?hint:"已选 "+n+" 项 · 文件夹将打包成 ZIP";
-  };
-  Action<Choice> open=choice=>{if(choice.IsFolder)visit(choice.FullPath);else confirm();};
-  list.MouseDoubleClick+=(s,e)=>{
-   var row=ItemsControl.ContainerFromElement(list,e.OriginalSource as DependencyObject) as ListViewItem;
-   if(row==null||e.ChangedButton!=MouseButton.Left)return;
-   e.Handled=true;
-   var choice=(Choice)row.Content;
-   open(choice);
-  };
-  box.PreviewKeyDown+=(s,e)=>{
-   if(e.Key==Key.L&&Keyboard.Modifiers==ModifierKeys.Control){address.Focus();address.SelectAll();e.Handled=true;}
-   if(e.Key==Key.Back&&list.IsKeyboardFocusWithin){up.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));e.Handled=true;}
-   if(e.Key!=Key.Enter)return;
-   if(address.IsKeyboardFocusWithin){e.Handled=true;visit(address.Text);}
-   else if(list.IsKeyboardFocusWithin){e.Handled=true;confirm();}
-  };
-  box.Loaded+=(s,e)=>visit(browsePath??folder);
-#if TEST
-  if(testing)ExercisePicker(box,list,accept,open);
-#endif
   dialog=true;
   try{
-   if(box.ShowDialog()!=true||paths==null)return;
-   int before=items.Count;Add(paths);
-   if(device!=null&&device.ID==selected&&items.Count==before+paths.Length&&B("Send").IsEnabled)Send();
-  }finally{dialog=false;}
+   var picker=new AttachmentDialog();
+   var paths=picker.Show(new WindowInteropHelper(win).Handle,device==null?"添加附件":"发送给 "+device.Name);
+   if(paths!=null&&paths.Length>0)AcceptPaths(paths,device);
+  }catch(Exception){Note("无法打开系统选择窗口，请重试或拖入文件");}
+  finally{dialog=false;}
  }
+ void AcceptPaths(string[] paths,Peer device){
+  int before=items.Count;Add(paths);
+  if(device!=null&&device.ID==selected&&items.Count==before+paths.Length&&B("Send").IsEnabled)Send();
+ }
+}
+
+// Windows Common Item Dialog. Leave navigation and file validation to Explorer.
+// Handle explicit confirmation of selected directories before the shell browses into them.
+[ComVisible(true), ClassInterface(ClassInterfaceType.None)]
+sealed class AttachmentDialog:IPickerEvents {
+ const uint ForceFileSystem=0x40,AllowMultiSelect=0x200,PathMustExist=0x800,FileMustExist=0x1000,
+  NoChangeDir=8,NoRecent=0x02000000,NoDereference=0x00100000;
+ const uint KeyDown=0x100,Command=0x111,Destroy=0x82;
+ const int Cancelled=unchecked((int)0x800704C7);
+ const uint FileSystemPath=0x80058000;
+ IOpenDialog dialog;
+ IntPtr window;
+ string[] accepted;
+ readonly Subclass procedure;
+ readonly HashSet<IntPtr> attached=new HashSet<IntPtr>();
+ public AttachmentDialog(){procedure=Intercept;}
+ public string[] Show(IntPtr owner,string label,string start=null){
+  dialog=(IOpenDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")));
+  uint cookie=0;
+  try{
+   uint flags;dialog.GetOptions(out flags);
+   dialog.SetOptions(flags|ForceFileSystem|AllowMultiSelect|PathMustExist|FileMustExist|NoChangeDir|NoRecent|NoDereference);
+   dialog.SetTitle("选择文件和文件夹");dialog.SetOkButtonLabel(label);
+   if(start!=null){
+    var iid=typeof(IPickerItem).GUID;IPickerItem folder;
+    SHCreateItemFromParsingName(start,IntPtr.Zero,ref iid,out folder);
+    try{dialog.SetFolder(folder);}finally{Marshal.ReleaseComObject(folder);}
+   }
+   dialog.Advise(this,out cookie);
+   int result=dialog.Show(owner);
+   if(result==Cancelled)return accepted;
+   Marshal.ThrowExceptionForHR(result);
+   IPickerArray files;dialog.GetResults(out files);return Paths(files);
+  }finally{
+   foreach(var h in attached.ToArray())RemoveWindowSubclass(h,procedure,Id);
+   if(cookie!=0)dialog.Unadvise(cookie);
+   Marshal.ReleaseComObject(dialog);dialog=null;
+   GC.KeepAlive(procedure);
+  }
+ }
+ static string[] Paths(IPickerArray files){
+  var paths=new List<string>();
+  try{
+   uint count;files.GetCount(out count);
+   for(uint i=0;i<count;i++){
+    IPickerItem item;files.GetItemAt(i,out item);
+    try{
+     string path;item.GetDisplayName(FileSystemPath,out path);
+     if(string.IsNullOrEmpty(path)||!Path.IsPathRooted(path))return null;
+     paths.Add(path);
+    }finally{Marshal.ReleaseComObject(item);}
+   }
+   return paths.ToArray();
+  }finally{Marshal.ReleaseComObject(files);}
+ }
+ IPickerArray Selection(){
+  // The file-name field can omit directories in a mixed selection.
+  IPickerArray selected;
+  var sid=typeof(IPickerView).GUID;var iid=sid;IPickerView view;
+  try{
+   ((IPickerServices)dialog).QueryService(ref sid,ref iid,out view);
+   try{
+    var array=typeof(IPickerArray).GUID;view.Items(1,ref array,out selected);
+    if(selected!=null)return selected;
+   }finally{Marshal.ReleaseComObject(view);}
+  }catch(COMException){}
+  dialog.GetSelectedItems(out selected);return selected;
+ }
+ bool ConfirmFolders(){
+  try{
+   var selected=Selection();
+   if(selected==null)return false;
+   var paths=Paths(selected);
+   if(paths==null||!paths.Any(Directory.Exists))return false;
+   if(paths.Any(p=>Directory.Exists(p)&&Directory.GetParent(p)==null))return false;
+   // End the native dialog outside its current input callback. Its standard
+   // result only represents files, so keep the confirmed paths separately.
+   if(!PostMessage(window,0x10,IntPtr.Zero,IntPtr.Zero))return false;
+   accepted=paths;return true;
+  }catch{accepted=null;return false;}
+ }
+ static readonly UIntPtr Id=new UIntPtr(0x5444);
+ delegate IntPtr Subclass(IntPtr h,uint msg,IntPtr w,IntPtr l,UIntPtr id,UIntPtr data);
+ delegate bool EnumChild(IntPtr h,IntPtr param);
+ [DllImport("comctl32.dll")]static extern bool SetWindowSubclass(IntPtr h,Subclass fn,UIntPtr id,UIntPtr data);
+ [DllImport("comctl32.dll")]static extern bool RemoveWindowSubclass(IntPtr h,Subclass fn,UIntPtr id);
+ [DllImport("comctl32.dll")]static extern IntPtr DefSubclassProc(IntPtr h,uint msg,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")]static extern bool EnumChildWindows(IntPtr parent,EnumChild callback,IntPtr param);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern int GetClassName(IntPtr h,StringBuilder buffer,int size);
+ [DllImport("user32.dll")]static extern IntPtr GetDlgItem(IntPtr h,int id);
+ [DllImport("user32.dll")]static extern IntPtr GetFocus();
+ [DllImport("user32.dll")]static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")]static extern short GetKeyState(int key);
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode,PreserveSig=false)]
+ static extern void SHCreateItemFromParsingName(string path,IntPtr bind,ref Guid id,out IPickerItem item);
+ static string ClassOf(IntPtr h){var name=new StringBuilder(128);GetClassName(h,name,name.Capacity);return name.ToString();}
+ void Attach(IntPtr h){
+  if(h!=IntPtr.Zero&&!attached.Contains(h)&&SetWindowSubclass(h,procedure,Id,UIntPtr.Zero))attached.Add(h);
+ }
+ void AttachView(){
+  if(window==IntPtr.Zero){
+   ((IPickerWindow)dialog).GetWindow(out window);
+   if(window==IntPtr.Zero)return;
+   Attach(window);
+  }
+  EnumChildWindows(window,(view,p)=>{
+   if(ClassOf(view)=="SHELLDLL_DefView"){
+    Attach(view);
+    EnumChildWindows(view,(child,q)=>{
+     string name=ClassOf(child);
+     if(name=="DirectUIHWND"||name=="SysListView32")Attach(child);
+     return true;
+    },IntPtr.Zero);
+   }
+   return true;
+  },IntPtr.Zero);
+ }
+ bool ViewFocused(){var focus=GetFocus();return focus!=window&&attached.Contains(focus);}
+ IntPtr Intercept(IntPtr h,uint message,IntPtr w,IntPtr l,UIntPtr id,UIntPtr data){
+  if(message==Destroy){attached.Remove(h);RemoveWindowSubclass(h,procedure,id);}
+  else if(message==Command&&h==window&&w.ToInt64()==1&&l==GetDlgItem(window,1)&&l!=IntPtr.Zero){
+   if(ConfirmFolders())return new IntPtr(1);
+  }else if(message==KeyDown&&w.ToInt64()==13&&ViewFocused()&&GetKeyState(0x12)>=0){
+   if(ConfirmFolders())return IntPtr.Zero;
+  }
+  return DefSubclassProc(h,message,w,l);
+ }
+ public int OnFolderChange(IntPtr p){try{AttachView();}catch(COMException){}return 0;}
+ public int OnSelectionChange(IntPtr p){if(attached.Count<2)OnFolderChange(p);return 0;}
+ public int OnFolderChanging(IntPtr p,IntPtr next){return 0;}
+ public int OnFileOk(IntPtr p){return 0;}
+ public int OnShareViolation(IntPtr p,IntPtr item,out int response){response=0;return 0;}
+ public int OnTypeChange(IntPtr p){return 0;}
+ public int OnOverwrite(IntPtr p,IntPtr item,out int response){response=0;return 0;}
+}
+
+// The unused entries maintain the native vtable order.
+[ComImport,Guid("D57C7288-D4AD-4768-BE02-9D969532D960"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IOpenDialog {
+ [PreserveSig]int Show(IntPtr owner);
+ void SetFileTypes();void SetFileTypeIndex();void GetFileTypeIndex();
+ void Advise(IPickerEvents events,out uint cookie);void Unadvise(uint cookie);
+ void SetOptions(uint flags);void GetOptions(out uint flags);
+ void SetDefaultFolder();void SetFolder(IPickerItem item);void GetFolder();void GetCurrentSelection();
+ void SetFileName();void GetFileName();
+ void SetTitle([MarshalAs(UnmanagedType.LPWStr)]string title);
+ void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)]string label);
+ void SetFileNameLabel();void GetResult();void AddPlace();void SetDefaultExtension();
+ void Close(int hr);void SetClientGuid();void ClearClientData();void SetFilter();
+ void GetResults(out IPickerArray items);void GetSelectedItems(out IPickerArray items);
+}
+[ComImport,Guid("00000114-0000-0000-C000-000000000046"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPickerWindow {void GetWindow(out IntPtr h);void ContextSensitiveHelp();}
+[ComImport,Guid("6D5140C1-7436-11CE-8034-00AA006009FA"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPickerServices {void QueryService(ref Guid service,ref Guid iid,out IPickerView view);}
+[ComImport,Guid("CDE725B0-CCC9-4519-917E-325D72FAB4CE"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPickerView {
+ void GetCurrentViewMode();void SetCurrentViewMode();void GetFolder();void Item();void ItemCount();
+ void Items(uint flags,ref Guid iid,out IPickerArray array);
+}
+[ComImport,Guid("B63EA76D-1F85-456F-A19C-48159EFA858B"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPickerArray {
+ void BindToHandler();void GetPropertyStore();void GetPropertyDescriptionList();void GetAttributes();
+ void GetCount(out uint count);void GetItemAt(uint index,out IPickerItem item);void EnumItems();
+}
+[ComImport,Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface IPickerItem {
+ void BindToHandler();void GetParent();
+ void GetDisplayName(uint kind,[MarshalAs(UnmanagedType.LPWStr)]out string name);
+ void GetAttributes();void Compare();
+}
+[ComVisible(true),Guid("973510DB-7D7F-452B-8975-74A85828D354"),InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IPickerEvents {
+ [PreserveSig]int OnFileOk(IntPtr p);
+ [PreserveSig]int OnFolderChanging(IntPtr p,IntPtr next);
+ [PreserveSig]int OnFolderChange(IntPtr p);
+ [PreserveSig]int OnSelectionChange(IntPtr p);
+ [PreserveSig]int OnShareViolation(IntPtr p,IntPtr item,out int response);
+ [PreserveSig]int OnTypeChange(IntPtr p);
+ [PreserveSig]int OnOverwrite(IntPtr p,IntPtr item,out int response);
 }

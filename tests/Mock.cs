@@ -33,7 +33,11 @@ class Mock {
    if(!args[2].EndsWith(".txt")||!args[2].StartsWith("--name=消息-")||args[3]!="-"||args.Length!=5)return 3;
    using(var sr=new StreamReader(Console.OpenStandardInput(),Encoding.UTF8))return sr.ReadToEnd()=="第一行\r\n剪贴板 & = !"?0:4;
   }
+  if(args.Length==4&&args[2].EndsWith("mixed.zip"))return File.Exists(args[2])?0:5;
   if(args.Length!=4)return 5; if(args[2].EndsWith("示例资料.zip")){File.Copy(args[2],"wire.zip",true);return 0;}
+  if(args[2].EndsWith(".png")){
+   var png=File.ReadAllBytes(args[2]);return png.Length>16&&png[0]==137&&png[1]==80?0:10;
+  }
   if(args[2].EndsWith("Mock.cs")){ Console.Error.WriteLine("simulated error");return 9;}
   if(args[2].EndsWith("Main.xaml")){Thread.Sleep(6000);return 12;}
   return File.ReadAllText(args[2])=="测试内容"?0:6;

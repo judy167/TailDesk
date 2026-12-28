@@ -41,11 +41,15 @@ partial class Desk {
  void Show(){
   if(!testing)Place();
   win.Topmost=true;Tab(false);win.Show();
-  if(!testing){SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0013);win.Activate();draft.Focus();Soon();}
+  if(!testing){
+   SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0013);win.Activate();
+   if(marked.Count==0)draft.Focus();else Get<WrapPanel>("Queue").Focus();
+   Soon();
+  }
  }
  TextBox draft;
  void Drag(bool on){
-  T("DropTitle").Text=on?"松开添加到队列":"输入消息，拖入文件或文件夹";
+  T("DropTitle").Text=on?"松开添加到队列":"输入消息，粘贴文件或截图";
   Get<Border>("EditorRim").BorderBrush=Color(on?"#BE5165":"#1E24161D");
  }
  void Tab(bool log){
@@ -91,7 +95,7 @@ partial class Desk {
   var p=peers.FirstOrDefault(x=>x.Ready&&x.ID==selected);
   bool exists=HasDraft()||items.Count>0;
   B("Send").IsEnabled=exists&&p!=null&&ready;
-  B("Send").ToolTip=p==null?"先选择一台在线设备":"发送给 "+p.Name+"  ·  Enter 发送，Shift + Enter 换行";
+  B("Send").ToolTip=p==null?"先选择一台在线设备":"发送全部内容给 "+p.Name+"  ·  Enter 发送，Shift + Enter 换行";
   if(history){T("Info").Visibility=Visibility.Collapsed;return;}
   var hint=exists&&p==null?"请先选择接收设备":HasDraft()&&p!=null&&(p.OS=="iOS"||p.OS=="android")?"发送到手机时自动转为 TXT":"";
   string t=lastNote!=""?lastNote:hint;T("Info").Visibility=Vis(t!="");T("Info").Text=t;T("Info").ToolTip=t;

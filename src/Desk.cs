@@ -34,7 +34,16 @@ class State { public string BackendState; public Peer Self; public Dictionary<st
 class Part { public string Name,FinalPath,Started,PeerID; public long Sent,DeclaredSize,Received; public bool Done,Finished; }
 class Notice { public Part[] IncomingFiles,OutgoingFiles; }
 class Entry {public string Name,File,Device,Message,EntryId,Body; public DateTime When; public bool In,Ok,Pending; public long Size;}
-class Item { public Guid Token; public string Name,File; public bool Folder; public byte[] Bytes; public long Size; }
+class Item {
+ public Guid Token;
+ public string Name,File,TempDir;
+ public bool Folder;
+ public DateTime? Captured;
+ public bool Shot {get{return Captured.HasValue;}}
+ public byte[] Bytes;
+ public long Size;
+ public ImageSource Thumbnail;
+}
 class Memory { public string Directory; public List<Entry> Items=new List<Entry>(); }
 partial class Desk {
  static readonly string root=AppDomain.CurrentDomain.BaseDirectory;
@@ -116,7 +125,7 @@ partial class Desk {
    else inbox=Path.Combine(folder,"TailDesk");
    UpdateFolderTip();
   }
-  draft.TextChanged+=(s,e)=>{T("DropTitle").Visibility=Vis(draft.Text.Length==0);if(!busy){lastNote="";Footer();}};
+  InitComposer();
   Click("Earlier",()=>{limit+=18;DrawCards();});
   Click("Pin",Hide);Click("Folder",()=>{if(string.IsNullOrEmpty(mem.Directory))ChooseInbox();else Explore(null);});
   B("Folder").PreviewMouseRightButtonUp+=(s,e)=>{e.Handled=true;ChooseInbox();};
@@ -129,8 +138,8 @@ partial class Desk {
   win.PreviewDragOver+=(s,e)=>{bool ok=Accepts(e.Data);e.Effects=ok?DragDropEffects.Copy:DragDropEffects.None;e.Handled=true;if(ok){if(history)Tab(false);Drag(true);}};
   win.DragLeave+=(s,e)=>Drag(false);
   win.PreviewDrop+=(s,e)=>{Drag(false);e.Handled=true;try{Insert(e.Data);}catch{Note("无法读取拖入的内容");}};
-  DataObject.AddPastingHandler(draft,(s,e)=>{if(e.SourceDataObject.GetDataPresent(DataFormats.FileDrop)){e.CancelCommand();Insert(e.SourceDataObject);}});
   win.PreviewKeyDown+=(s,e)=>{
+   if(!busy&&!history&&AttachmentKey(e)){e.Handled=true;return;}
    if(e.Key==Key.Escape){e.Handled=true;if(history)Tab(false);else Hide();return;}
    if(busy)return;
    if(e.Key==Key.Enter&&draft.IsKeyboardFocusWithin){
@@ -138,10 +147,7 @@ partial class Desk {
    }
    if(Keyboard.Modifiers!=ModifierKeys.Control)return;
    if(e.Key==Key.O){e.Handled=true;Pick();}
-   if(e.Key==Key.V){
-    try{var data=Clipboard.GetDataObject();if(data!=null&&Accepts(data)){e.Handled=true;Insert(data);}}
-    catch{Note("剪贴板暂时不可用");}
-   }
+   if(e.Key==Key.V){e.Handled=true;PasteClipboard(false);}
   };
   win.Closing+=(s,e)=>{if(!exit&&!testing){e.Cancel=true;Hide();}};
   Toggle();DrawQueue();Tab(false);
@@ -162,6 +168,7 @@ partial class Desk {
  void Shutdown(){
   if(exit)return;exit=true;refresh.Stop();StopBridge();CloseListener();lock(sync){End(observer);End(transfer);if(outbound!=null)outbound.Close();}
   if(hot)UnregisterHotKey(hwnd,KeyId);if(downloads!=null)downloads.Dispose();
+  foreach(var item in temporary.ToArray())ReleaseTemp(item,true);
  }
  bool Save(){
   if(testing)return true;
@@ -253,23 +260,25 @@ partial class Desk {
   if(busy||(!HasDraft()&&items.Count==0))return;
   destination=peers.FirstOrDefault(p=>p.Ready&&p.ID==selected);if(destination==null)return;
   try{QueueDraft();}catch(EncoderFallbackException){Note("文字包含无效字符，请检查后重试");return;}
+  marked.Clear();anchor=null;
+  var batch=items.ToArray();
   noteVersion++;busy=true;cancel=false;stopping=false;lastNote="";
   B("Send").Content="\uE71A";B("Send").ToolTip="停止发送";B("Pick").IsEnabled=draft.IsEnabled=false;
   var progress=Get<ProgressBar>("Progress");progress.Visibility=Visibility.Visible;progress.Value=0;progress.IsIndeterminate=true;
-  int ok=0,bad=0,total=items.Count;string error="";
+  int ok=0,bad=0,total=batch.Length;string error="";
   DrawQueue();Note("正在核对接收设备…");
   try{
    var check=await Task.Run(()=>ReadState());
    if(check==null||check.BackendState!="Running"||check.Peer==null||!check.Peer.Values.Any(x=>x.ID==destination.ID&&x.IP==destination.IP&&x.Ready)){lastNote="设备已离线或地址有变，请重新选择后再试";return;}
-   foreach(var it in items.ToArray()){
+   foreach(var it in batch){
     if(cancel||exit)break;
     current=it;recent=0;begin=DateTime.UtcNow;progress.Value=0;progress.IsIndeterminate=true;
 
     Note((it.Folder?"正在压缩 ":"正在发送 ")+(ok+bad+1)+"/"+total+"  ·  "+destination.Name);DrawQueue();
     string result=await Task.Run(()=>Transfer(it,destination));
     if(exit)return;
-    if(result==null){items.Remove(it);ok++;}else if(!cancel){bad++;error=result;}
-    Record(new Entry{Name=it.Name,File=it.File,Device=destination.Name,Size=it.Size,In=false,Ok=result==null,When=DateTime.Now,Message=result});
+    if(result==null){items.Remove(it);marked.Remove(it);ReleaseTemp(it,false);ok++;}else if(!cancel){bad++;error=result;}
+    Record(new Entry{Name=it.Name,File=it.TempDir==null?it.File:null,Device=destination.Name,Size=it.Size,In=false,Ok=result==null,When=DateTime.Now,Message=result});
     current=null;
    }
    lastNote=cancel?"已停止，已发送 "+ok+" 项":(bad>0?"失败 "+bad+" 项 · "+error:"已成功发送 "+ok+" 项到 "+destination.Name);
@@ -282,7 +291,7 @@ partial class Desk {
     items.Remove(unsent);retryText=unsent;draft.Text=Encoding.UTF8.GetString(unsent.Bytes);draft.CaretIndex=draft.Text.Length;
    }
    busy=false;B("Pick").IsEnabled=draft.IsEnabled=true;B("Send").Content="\uE74A";DrawQueue();DrawPeers();Refresh();
-   if(win.IsActive&&!history)draft.Focus();
+   if(win.IsActive&&!history&&marked.Count==0)draft.Focus();
   }
  }
 
