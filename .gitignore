@@ -1,0 +1,14 @@
+/build/
+/bin/
+/obj/
+.vs/
+.vscode/
+*.exe
+*.pdb
+*.user
+*.log
+*.tmp
+TailDesk.local.json*
+zip-work/
+.env
+.env.*

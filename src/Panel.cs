@@ -1,0 +1,134 @@
+﻿using System.Text;using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
+using System.Windows.Media.Animation;
+using System.Runtime.InteropServices;
+
+partial class Desk {
+ const int KeyId=0x2412;
+ IntPtr hwnd;
+ bool hot,dialog;
+ [DllImport("user32.dll")]static extern bool RegisterHotKey(IntPtr h,int id,uint m,uint k);
+ [DllImport("user32.dll")]static extern bool UnregisterHotKey(IntPtr h,int id);
+ [DllImport("user32.dll")]static extern bool SetWindowPos(IntPtr h,IntPtr z,int x,int y,int w,int hgt,uint flags);
+ [DllImport("user32.dll")]static extern int GetWindowLong(IntPtr h,int i);
+ [DllImport("user32.dll")]static extern int SetWindowLong(IntPtr h,int i,int v);
+ static void ToolWindow(IntPtr handle){
+  SetWindowLong(handle,-20,(GetWindowLong(handle,-20)|0x80)&~0x40000);
+ }
+ IntPtr Messages(IntPtr h,int message,IntPtr w,IntPtr l,ref bool handled){
+  if(message==0x312&&w.ToInt32()==KeyId){handled=true;if(!dialog&&win.IsEnabled)Pin(!win.Topmost||!win.IsVisible);}
+  if(message==0x7e||message==0x1a)Ui(Place);
+  return IntPtr.Zero;
+ }
+ void Place(){
+  var area=SystemParameters.WorkArea;
+  win.Left=area.Right-win.Width-4;win.Top=area.Top+5;win.MaxHeight=Math.Max(140,area.Height-8);
+ }
+ void Hook(){
+  hwnd=new WindowInteropHelper(win).EnsureHandle();ToolWindow(hwnd);
+  HwndSource.FromHwnd(hwnd).AddHook(Messages);
+  hot=RegisterHotKey(hwnd,KeyId,0x4002,0x32);
+  if(!hot){T("Key").Text="置顶";B("Pin").ToolTip="Ctrl + 2 已被占用，点击切换置顶";}
+ }
+ void Pin(bool on,bool activate=true){
+  if(!testing){
+   Place();win.WindowState=WindowState.Normal;
+   if(!win.IsVisible)win.Show();
+   win.Topmost=on;
+   SetWindowPos(hwnd,new IntPtr(on?-1:1),0,0,0,0,0x0013);
+  }else win.Topmost=on;
+  B("Pin").Background=Color(on?"#F5DCE1":"#10000000");
+  B("Pin").Foreground=Color(on?"#84283D":"#373239");T("PinIcon").Text=on?"\uE77A":"\uE718";
+  if(hot)B("Pin").ToolTip=on?"回到桌面层  Ctrl + 2":"置顶  Ctrl + 2";
+  if(on&&activate&&!testing){Tab(false);win.Activate();draft.Focus();}
+ }
+ void Hide(){Pin(false);win.Hide();}
+ void Show(){Pin(true);}
+ TextBox draft;
+ void Drag(bool on){
+  T("DropTitle").Text=on?"松开添加到队列":"输入消息，拖入文件或文件夹";
+  Get<Border>("EditorRim").BorderBrush=Color(on?"#BE5165":"#1E24161D");
+ }
+ void Tab(bool log){
+  history=log;B("Clean").Content="清空记录";
+  S("Choices").Visibility=Visibility.Collapsed;
+  Get<Grid>("SendPane").Visibility=Vis(!log);Get<Border>("Zone").Visibility=Vis(!log);
+  if(log)T("Info").Visibility=Visibility.Collapsed;else if(!busy)Footer();
+  B("Compose").Visibility=B("Clean").Visibility=Vis(log);
+  S("History").Visibility=Vis(log);S("Cards").Visibility=Vis(!log);
+  if(log)DrawLog();else DrawCards();
+  Get<ScrollViewer>("Flow").ScrollToTop();
+ }
+ void Toggle(){
+  T("Connection").Text=!File.Exists(cli)&&!testing?"未安装":!ready?"离线":!watching?"重连中":"";
+ }
+ Button Small(string title,Action action){
+  var b=new Button{Content=title,FontSize=12,Padding=Gap(8,5,8,5),Background=Color("#0C2D2026"),Margin=new Thickness(2)};
+  if(action!=null)b.Click+=(s,e)=>action();return b;
+ }
+ void DrawPeers(){
+  var list=S("Devices");list.Children.Clear();
+  if(peers.Count==0){
+   var t=Label(!File.Exists(cli)?"请安装 Tailscale 并登录":ready?"暂时没有接收设备":"请连接 Tailscale",12,"#625A5F");t.Margin=Gap(5,6,0,0);list.Children.Add(t);
+  }
+  foreach(var p in peers){
+   bool chosen=p.ID==selected;
+   var b=new Button{Height=32,MaxWidth=165,Padding=Gap(10,0,10,0),Margin=Gap(0,0,5,0),Background=Color(chosen?"#302D30":"#0D272025"),BorderBrush=Color(chosen?"#302D30":"#0D30292C"),ToolTip=p.Name+" · "+p.OS+" · "+(p.Ready?p.IP:p.Online?"不可用":"离线")};
+   string fg=chosen?"White":p.Ready?"#2D292C":"#746C70";
+   var pan=new DockPanel();
+   pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?(chosen?"#58DC91":"#199258"):"#DA424B"),ToolTip=p.Online?"在线":"离线"});
+   var ico=Glyph(p.OS=="iOS"||p.OS=="android"?"\uE8EA":"\uE7F4",14,fg);ico.Margin=Gap(0,0,6,0);pan.Children.Add(ico);
+   if(!p.Ready){var off=Label(p.Online?"不可用":"离线",10,fg);off.Margin=Gap(5,0,0,0);DockPanel.SetDock(off,Dock.Right);pan.Children.Add(off);}
+   var label=Label(p.Name,12,fg,chosen);label.MaxWidth=p.Ready?104:66;pan.Children.Add(label);b.Content=pan;
+   System.Windows.Automation.AutomationProperties.SetName(b,p.Name+(chosen?" 已选择":p.Ready?" 在线":" 离线"));
+   b.Click+=(s,e)=>{if(busy||aiDraft!=null)return;if(!p.Ready){Note(p.Online?"这台设备不支持 Taildrop":"接收设备离线");return;}selected=p.ID;lastNote="";DrawPeers();Footer();};
+   list.Children.Add(b);
+  }
+ }
+ void Note(string text){
+  lastNote=text??"";T("Info").Text=lastNote;T("Info").ToolTip=lastNote;T("Info").Visibility=Vis(lastNote!="");
+ }
+ bool HasDraft(){return !string.IsNullOrWhiteSpace(draft.Text);}
+ void Footer(){
+  var p=peers.FirstOrDefault(x=>x.Ready&&x.ID==selected);
+  bool exists=HasDraft()||items.Count>0;
+  B("Send").IsEnabled=aiDraft==null&&exists&&p!=null&&ready;
+  B("Send").ToolTip=p==null?"先选择一台在线设备":"发送给 "+p.Name+"  ·  Ctrl + Enter";
+  if(history){T("Info").Visibility=Visibility.Collapsed;return;}
+  var hint=exists&&p==null?"请先选择接收设备":HasDraft()&&p!=null&&(p.OS=="iOS"||p.OS=="android")?"发送到手机时自动转为 TXT":"";
+  string t=lastNote!=""?lastNote:hint;T("Info").Visibility=Vis(t!="");T("Info").Text=t;T("Info").ToolTip=t;
+ }
+ void QueueDraft(){
+  if(!HasDraft())return;
+  var bytes=Encoding.UTF8.GetBytes(draft.Text);
+  string title="消息-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-"+Guid.NewGuid().ToString("N").Substring(0,5)+".txt";
+  items.Add(new Item{Name=title,Bytes=bytes,Size=bytes.Length});draft.Clear();
+ }
+ void DrawLog(){
+  var list=S("History");list.Children.Clear();B("Clean").IsEnabled=mem.Items.Any(e=>!e.Pending);
+  Get<Border>("Reader").Visibility=Visibility.Visible;B("Earlier").Visibility=Visibility.Collapsed;
+  T("LogName").Text="传输记录";
+  if(mem.Items.Count==0)list.Children.Add(Label("还没有传输记录",12,"#625B60"));
+  foreach(var ent in mem.Items){
+   string detail=ent.When.ToLocalTime().ToString("MM-dd HH:mm")+" · "+(ent.In?(ent.Ok?Kind(ent.Name)+" · "+Size(ent.Size):ent.Message):ent.Ok?"发往 "+ent.Device:ent.Message);
+   bool preview=ent.In&&ent.File!=null&&ent.Ok;
+   Action click=()=>{if(preview){ent.Pending=true;Save();Tab(false);}else Explore(ent.File??folder);};
+   list.Children.Add(Row(ent.Name,detail,ent.Ok?(ent.In?"\uE896":"\uE898"):"\uE7BA","#50464B","#14A59A9F",preview?"预览":"定位",ent.File??folder,ent.In||ent.File!=null?click:null,true));
+  }
+ }
+ void Record(Entry entry){
+  entry.EntryId=Guid.NewGuid().ToString("N");entry.Pending=entry.In;mem.Items.Insert(0,entry);
+  foreach(var old in mem.Items.Where(x=>!x.Pending).Skip(200).ToArray())mem.Items.Remove(old);
+  Save();
+  if(entry.In){
+   limit=18;Tab(false);Pin(true,false);
+   if(!testing&&mem.Alerts)try{System.Media.SystemSounds.Asterisk.Play();}catch{}
+  }else if(history)DrawLog();
+ }
+}

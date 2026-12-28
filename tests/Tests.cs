@@ -1,0 +1,49 @@
+﻿#if TEST
+using System;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
+partial class Desk {
+ Entry Example(string name,string sample,string text){
+  var file=Path.Combine(inbox,name);
+  if(text!=null)File.WriteAllText(file,text,new UTF8Encoding(false));else File.Copy(Path.Combine(root,sample),file,true);
+  var e=new Entry{In=true,Ok=true,When=DateTime.Now,File=file,Name=name,Size=new FileInfo(file).Length};
+  Record(e);return e;
+ }
+ void TestCards(){
+  win.MaxHeight=826;
+  mem.Items.Clear();items.Clear();lastNote="";DrawQueue();DrawCards();
+  var paper=Example("项目备忘.pdf","sample.pdf",null);
+  var note=Example("会议.txt",null,"周四下午 3 点，在二楼会议室见。");
+  string message="修改后的数据已经放进表格，麻烦帮我核对一下最后两列。";
+  var arrived=Path.Combine(folder,"消息-01.txt");File.WriteAllText(arrived,message,new UTF8Encoding(false));
+  var done=new Part{Name=Path.GetFileName(arrived),Received=new FileInfo(arrived).Length,DeclaredSize=-1,Started="event-text",Done=true,FinalPath=arrived};
+  var evt=new Notice{IncomingFiles=new[]{done}};Handle(evt);done.FinalPath=null;Handle(evt);
+  Until(()=>archiving==0&&running.Count==0);
+  Check(mem.Items.Count==3&&mem.Items[0].Ok&&previews[mem.Items[0]].Text==message,"text receive and deduplication");
+  Until(()=>running.Count==0);
+  Check(previews[paper].Image!=null,"OS PDF page");
+  Check(previews[note].CopyText&&Payload(note,previews[note]).GetText()=="周四下午 3 点，在二楼会议室见。","Unicode copy payload");
+  Check(Payload(paper,previews[paper]).GetFileDropList()[0]==paper.File,"file clipboard payload");
+  Check(win.Topmost,"receipt pin");
+  win.UpdateLayout();Snapshot("02-cards",(FrameworkElement)win.Content);
+  Ack(note);Check(!note.Pending&&File.Exists(note.File)&&win.Topmost,"ack keeps file and pin");
+  var pic=Example("封面.png","sample.png",null);
+  var big=Example("长消息.txt",null,string.Concat(Enumerable.Repeat("请看附件中的第二页，周三前确认。",35)));
+  Until(()=>running.Count==0);Check(previews[pic].Image!=null,"image");
+  Expand(big);win.UpdateLayout();Snapshot("long",(FrameworkElement)win.Content);
+  for(int i=0;i<10;i++)Example("note"+i+".txt",null,"已收到第 "+i+" 组数据。");
+  Until(()=>running.Count==0);win.UpdateLayout();
+  Check(win.ActualHeight<=win.MaxHeight+1&&Get<ScrollViewer>("Flow").ScrollableHeight>0,"overflow");
+  Snapshot("03-overflow",(FrameworkElement)win.Content);
+  Pin(false);Check(!win.Topmost&&big.Pending,"unpin leaves unread");
+  foreach(var item in mem.Items.ToArray())Ack(item);
+  Check(Get<Border>("Reader").Visibility==Visibility.Collapsed,"shrink");
+  draft.Text="今天下午有空吗？";Check(B("Send").IsEnabled,"composer");
+  QueueDraft();Check(items.Count==1&&items[0].Name.EndsWith(".txt")&&Encoding.UTF8.GetString(items[0].Bytes)=="今天下午有空吗？","UTF-8 draft");
+ }
+}
+#endif

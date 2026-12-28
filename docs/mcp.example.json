@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "taildesk": {
+      "args": [
+        "--mcp"
+      ],
+      "command": "C:\\Tools\\TailDesk\\TailDesk.exe"
+    }
+  }
+}
