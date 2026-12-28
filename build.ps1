@@ -44,8 +44,15 @@ try {
         Invoke-TailDeskCompiler ($options + @('/define:TEST',"/out:$run\Test.exe",'tests\Tests.cs','tests\Integration.cs') + $sources)
         $testProcess = Start-Process -FilePath "$run\Test.exe" -ArgumentList '--test' -WorkingDirectory $run -PassThru -Wait -WindowStyle Hidden
         if ($testProcess.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$run\passed.txt")) {
-            if (Test-Path -LiteralPath "$run\error.txt") { Get-Content -LiteralPath "$run\error.txt" -Encoding UTF8 }
-            throw 'TailDesk integration tests failed.'
+            Get-ChildItem -LiteralPath $run -File | Select-Object -ExpandProperty Name
+            Get-ChildItem -LiteralPath $run -Filter '*error.txt' | ForEach-Object {
+                Get-Content -LiteralPath $_.FullName -Encoding UTF8
+            }
+            if ($env:GITHUB_ACTIONS -eq 'true') {
+                Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000,1026; StartTime=(Get-Date).AddMinutes(-5)} -ErrorAction SilentlyContinue |
+                    Where-Object { $_.Message -match 'Test\.exe' } | Select-Object -First 3 -ExpandProperty Message
+            }
+            throw "TailDesk integration tests failed with process exit code $($testProcess.ExitCode)."
         }
         Get-Content -LiteralPath "$run\passed.txt"
     }

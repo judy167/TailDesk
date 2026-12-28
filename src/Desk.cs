@@ -79,6 +79,9 @@ partial class Desk {
   SetProcessDPIAware();
 #if TEST
   testing=args.Contains("--test")||args.Contains("--rx-test");
+  if(testing)AppDomain.CurrentDomain.UnhandledException+=(sender,e)=>{
+   File.WriteAllText(Path.Combine(root,args.Contains("--rx-test")?"rx-crash-error.txt":"crash-error.txt"),e.ExceptionObject.ToString());
+  };
 #endif
   bool first;
   mutex=new Mutex(true,"Local\\TailDesk_CN_v1"+(testing?(args.Contains("--rx-test")?"RxTest":"Test"):""),out first);
