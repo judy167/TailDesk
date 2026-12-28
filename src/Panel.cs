@@ -136,19 +136,19 @@ partial class Desk {
   }
   foreach(var p in peers){
    bool chosen=p.ID==selected;
-   var phone=PhoneLabel(p);
+   var phone=PhoneLabel(p);var palette=DeviceColors(p.ID);
    string state=p.Ready?"在线":p.Online?"不可用":"离线";
    var b=new Button{Height=32,Width=phone==null?54:62,Padding=Gap(0,0,0,0),Margin=Gap(0,0,5,0),
-    HorizontalContentAlignment=HorizontalAlignment.Center,Background=DeviceTint(p.ID),
+    HorizontalContentAlignment=HorizontalAlignment.Center,Background=palette.Tint,
     BorderThickness=new Thickness(chosen?2:1),BorderBrush=Color(chosen?"#38343D":"#150D1120"),
     ToolTip=p.Name+" · "+p.OS+" · "+state+(p.Ready?" · "+p.IP:"")};
    ToolTipService.SetInitialShowDelay(b,180);
-   string fg=p.Ready?"#26262D":"#645E65";
+   var ink=palette.Ink;
    var pan=new DockPanel();
    pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?"#178550":"#DA424B")});
-   if(phone!=null)pan.Children.Add(Label(phone,12,fg,chosen));
+   if(phone!=null){var label=Label(phone,12,"#59565E",chosen);label.Foreground=ink;pan.Children.Add(label);}
    else pan.Children.Add(new System.Windows.Shapes.Path{
-    Width=18,Height=16,VerticalAlignment=VerticalAlignment.Center,Stroke=Color(fg),StrokeThickness=1.5,
+    Width=18,Height=16,VerticalAlignment=VerticalAlignment.Center,Stroke=ink,StrokeThickness=1.5,
     StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,
     Data=Geometry.Parse("M3,1 H15 Q17,1 17,3 V10 Q17,12 15,12 H3 Q1,12 1,10 V3 Q1,1 3,1 Z M9,12 V15 M5,15 H13")});
    b.Content=pan;
@@ -197,7 +197,7 @@ partial class Desk {
    bool preview=ent.In&&ent.File!=null&&ent.Ok;
    Action click=()=>{if(preview){Tab(false);ShowEntry(ent);}else Explore(ent.File??folder);};
    var row=Row(ent.Name,detail,ent.Ok?(ent.In?"\uE896":"\uE898"):"\uE7BA","#50464B","#14A59A9F",preview?"预览":"定位",ent.File??folder,ent.In||ent.File!=null?click:null,true);
-   row.Tag=ent;row.Background=EntryTint(ent);row.CornerRadius=new CornerRadius(13);
+   row.Tag=ent;row.Background=Brushes.White;row.Resources[SenderKey]=SenderColors(ent).Ink;row.CornerRadius=new CornerRadius(13);
    row.Margin=Gap(0,0,0,6);row.Padding=Gap(8,7,8,7);list.Children.Add(row);
   }
  }

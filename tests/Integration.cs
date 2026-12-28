@@ -33,7 +33,9 @@ partial class Desk{
   for(int i=0;i<buttons.Length;i++){
    var button=buttons[i];var peer=peers[i];
    var panel=(DockPanel)button.Content;
-   Check(button.Background==DeviceTint(peer.ID)&&button.BorderThickness.Left==(selected==peer.ID?2:1),"selection preserves peer tint");
+   Check(button.Background==DeviceColors(peer.ID).Tint&&button.BorderThickness.Left==(selected==peer.ID?2:1),"selection preserves peer tint");
+   var ink=PhoneLabel(peer)==null?panel.Children.OfType<System.Windows.Shapes.Path>().Single().Stroke:panel.Children.OfType<TextBlock>().Single().Foreground;
+   Check(ink==DeviceColors(peer.ID).Ink,"device icon or label matches file type and text");
    double left=button.TranslatePoint(new Point(),strip).X;
    Check(left>=-1&&left+button.ActualWidth<=strip.ViewportWidth+1,"device fully visible");
    Check(button.ToolTip.ToString().Contains(peer.Name)&&System.Windows.Automation.AutomationProperties.GetName(button).Contains(peer.Name),"hostname available on hover and to screen readers");
@@ -284,8 +286,10 @@ partial class Desk{
   Until(()=>running.Count==0);
   var bubbles=conversation.Children.OfType<Border>().Reverse().ToArray();
   Check(bubbles[0].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[1].HorizontalAlignment==HorizontalAlignment.Left,"conversation alignment");
-  Check(((Entry)bubbles[2].Tag).In&&bubbles[3].Tag==outgoingFile&&bubbles.Take(4).All(b=>b.Background==DeviceTint("p1")),"same device color for sent and received text and files");
-  Check(bubbles[4].Background==DeviceTint("p3")&&bubbles[5].Background==DeviceTint("p2"),"files match other devices");
+  Check(bubbles.Skip(2).All(b=>b.Background==System.Windows.Media.Brushes.White),"all files stay white");
+  Check(bubbles[3].Tag==outgoingFile&&bubbles[0].Background==localColors.Tint&&DisplayedInk(bubbles[3])==localColors.Ink,"own text and files have a reserved ink");
+  Check(bubbles[1].Background==DeviceColors("p1").Tint&&DisplayedInk(bubbles[2])==DeviceColors("p1").Ink,"incoming text and file label match sender");
+  Check(DisplayedInk(bubbles[4])==DeviceColors("p3").Ink&&DisplayedInk(bubbles[5])==DeviceColors("p2").Ink,"files match other devices");
   foreach(var tile in bubbles.Skip(2)){
    var item=(Entry)tile.Tag;
    var head=(DockPanel)((StackPanel)tile.Child).Children[0];
@@ -400,8 +404,8 @@ partial class Desk{
   Check(conversation.Children.OfType<Border>().Any(b=>((StackPanel)b.Child).Children.OfType<RichTextBox>().Any()),"received URL is clickable");
   var e=mem.Items.First(x=>x.File!=null);Check(Kind(e.Name)=="压缩包"&&File.Exists(e.File)&&win.Topmost,"receive zip");
   Until(()=>e.ColorHint=="p1");
-  Check(e.DeviceId==null&&e.Device==null&&EntryTint(e)==DeviceTint("p1"),"Windows color hint without Taildrop sender is visual only");
-  Check(mem.Items.Count==4&&conversation.Children.OfType<FileTile>().Single().Background==DeviceTint("p1"),"file matches text and device without another message");
+  Check(e.DeviceId==null&&e.Device==null&&SenderColors(e)==DeviceColors("p1"),"Windows color hint without Taildrop sender is visual only");
+  Check(mem.Items.Count==4&&DisplayedInk(conversation.Children.OfType<FileTile>().Single())==DeviceColors("p1").Ink,"file matches text and device without another message");
   using(var f=File.OpenRead(e.File))using(var zip=new ZipArchive(f,ZipArchiveMode.Read)){
    Check(zip.GetEntry("示例资料/空目录/")!=null,"empty folder");
    using(var reader=new StreamReader(zip.GetEntry("示例资料/附件/中文 演示.txt").Open()))Check(reader.ReadToEnd()=="测试内容","exact zip contents");

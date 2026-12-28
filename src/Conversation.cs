@@ -36,7 +36,7 @@ partial class Desk {
   var clock=CardTime(item,"#655F68");
   clock.HorizontalAlignment=HorizontalAlignment.Left;
   header.Children.Add(clock);panel.Children.Insert(0,header);
-  return new Border{Tag=item,Child=panel,Background=EntryTint(item),
+  return new Border{Tag=item,Child=panel,Background=SenderColors(item).Tint,
    HorizontalAlignment=item.In?HorizontalAlignment.Left:HorizontalAlignment.Right,MaxWidth=284,
    Margin=Gap(0,0,0,8),Padding=Gap(11,8,11,9),
    CornerRadius=item.In?new CornerRadius(15,15,15,4):new CornerRadius(15,15,4,15)};

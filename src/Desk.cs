@@ -233,7 +233,7 @@ partial class Desk {
    b.Click+=(s,e)=>click();DockPanel.SetDock(b,Dock.Right);panel.Children.Add(b);
   }
   var center=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
-  var name=Label(title,14,"#252225",true);name.ToolTip=title;center.Children.Add(name);
+  var name=Label(title,14,"#252225",true);name.SetResourceReference(TextBlock.ForegroundProperty,SenderKey);name.ToolTip=title;center.Children.Add(name);
   var info=Label(sub,12,"#655D62");info.Margin=Gap(0,3,0,0);info.ToolTip=sub;center.Children.Add(info);panel.Children.Add(center);
   return new Border{BorderThickness=Gap(0,0,0,1),BorderBrush=Color("#160F0910"),Padding=Gap(1,8,2,8),Child=panel};
  }

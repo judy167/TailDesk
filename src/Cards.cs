@@ -101,10 +101,13 @@ partial class Desk {
   var body=new StackPanel();
   var bubble=new FileTile{Tag=item,Child=body,CornerRadius=new CornerRadius(16),
    BorderBrush=Color("#140F0810"),BorderThickness=new Thickness(1),
-   Padding=Gap(10,9,10,9),Margin=Gap(0,0,0,8),Background=EntryTint(item)};
+   Padding=Gap(10,9,10,9),Margin=Gap(0,0,0,8),Background=Brushes.White};
+  bubble.Resources[SenderKey]=SenderColors(item).Ink;
   var head=new DockPanel{Margin=Gap(0,0,0,6)};
   var clock=CardTime(item,"#70696D");DockPanel.SetDock(clock,Dock.Right);head.Children.Add(clock);
-  head.Children.Add(Label(item.Folder?"文件夹 · ZIP":kind,11,"#913D51",true));body.Children.Add(head);
+  var type=Label(item.Folder?"文件夹 · ZIP":kind,11,"#59565E",true);
+  type.SetResourceReference(TextBlock.ForegroundProperty,SenderKey);
+  head.Children.Add(type);body.Children.Add(head);
   if(p!=null&&p.Image!=null){
    bubble.PreviewWeight=folded||kind=="PDF"?0:p.Image.PixelWidth>=p.Image.PixelHeight?3:2;
    var image=new Image{Source=p.Image,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,

@@ -20,26 +20,37 @@ partial class Desk {
    new Peer{ID="p2",HostName="iPhone",OS="iOS",Online=true,TaildropTarget=1,TailscaleIPs=new[]{"100.64.0.11"}}
   };
  }
+ static System.Windows.Media.Brush DisplayedInk(Border tile){
+  var body=(StackPanel)tile.Child;
+  return ((DockPanel)body.Children[0]).Children.OfType<TextBlock>().Last().Foreground;
+ }
  void TestColorMapping(){
+  Check(new[]{localColors,DeviceColors("p1"),DeviceColors("p2"),DeviceColors("p3")}.Select(x=>x.Ink.ToString()).Distinct().Count()==4,"self and three peers have different inks");
+  Check(DemoPeers().All(p=>SenderColors(new Entry{In=false,DeviceId=p.ID})==localColors),"outgoing color ignores destination");
   var old=mem;
   int slot=ColorSlot("p1");
   mem=Json().Deserialize<Memory>(Json().Serialize(old));
   Check(ColorSlot("p1")==slot&&ColorSlot("p2")!=slot,"device assignments survive restart");
+  var all=Enumerable.Range(1,64).Select(n=>DeviceColors("p"+n)).Concat(new[]{localColors}).ToArray();
+  Check(all.Select(x=>x.Ink.ToString()).Distinct().Count()==65&&all.Select(x=>x.Tint.ToString()).Distinct().Count()==65,"separate labels and fills for 64 peers plus self");
+  mem=Json().Deserialize<Memory>(Json().Serialize(mem));
+  colors.RemoveRange(8,colors.Count-8);
+  Check(DeviceColors("p64").Tint.ToString()==all[63].Tint.ToString()&&DeviceColors("p1")==all[0],"added devices keep colors after reload");
   mem=old;
-  Check(EntryTint(new Entry{In=true,Body="text",EntryId="p1-"+Guid.NewGuid().ToString("N")})==DeviceTint("p1"),"legacy text sender key");
-  Check(EntryTint(new Entry{Device="Studio-PC"})==DeviceTint("p1"),"legacy file with unique peer name");
-  Check(EntryTint(new Entry{In=true})==System.Windows.Media.Brushes.White,"missing sender stays neutral");
+  Check(SenderColors(new Entry{In=true,Body="text",EntryId="p1-"+Guid.NewGuid().ToString("N")})==DeviceColors("p1"),"legacy text sender key");
+  Check(SenderColors(new Entry{In=true,Device="Studio-PC"})==DeviceColors("p1"),"legacy file with unique peer name");
+  Check(SenderColors(new Entry{In=true})==unknownColors,"missing sender stays neutral");
   var receipt=new Entry{In=true};
   var key=FileKey("demo.zip",42);
   MatchFileColor(key,"p2",null);
   MatchFileColor(key,null,receipt);
-  Check(EntryTint(receipt)==DeviceTint("p2")&&receipt.DeviceId==null,"hint before file");
+  Check(SenderColors(receipt)==DeviceColors("p2")&&receipt.DeviceId==null,"hint before file");
   MatchFileColor(key,"p3",null);
-  Check(EntryTint(receipt)==System.Windows.Media.Brushes.White,"conflicting hints stay neutral");
+  Check(SenderColors(receipt)==unknownColors,"conflicting hints stay neutral");
   var direct=new Entry{In=true,DeviceId="p1"};
   var second=FileKey("other.zip",42);
   MatchFileColor(second,"p2",null);MatchFileColor(second,"p1",direct);
-  Check(EntryTint(direct)==DeviceTint("p1")&&direct.ColorHint==null,"native sender takes priority");
+  Check(SenderColors(direct)==DeviceColors("p1")&&direct.ColorHint==null,"native sender takes priority");
   peers.Reverse();DrawPeers();CheckDeviceStrip();
   peers.Reverse();DrawPeers();
  }
@@ -66,7 +77,7 @@ partial class Desk {
   win.MaxHeight=1018;win.UpdateLayout();
   var tiles=conversation.Children.OfType<FileTile>().ToArray();
   Check(tiles.Length==5&&tiles[0].ActualWidth>tiles[1].ActualWidth+15&&tiles[0].ActualHeight>tiles[1].ActualHeight,"content determines file dimensions");
-  Check(tiles.Select(t=>t.Background.ToString()).Distinct().Count()==3&&tiles.All(t=>t.Background==DeviceTint(((Entry)t.Tag).DeviceId)),"mixed device file colors");
+  Check(tiles.Select(t=>DisplayedInk(t).ToString()).Distinct().Count()==3&&tiles.All(t=>t.Background==System.Windows.Media.Brushes.White&&DisplayedInk(t)==SenderColors((Entry)t.Tag).Ink),"mixed device file colors");
   for(int i=0;i<tiles.Length;i++){
    var pos=tiles[i].TranslatePoint(new Point(),conversation);
    if(i%2==0)Check(Math.Abs(pos.X)<1,"left card starts each row, including sent files");
