@@ -18,6 +18,7 @@ partial class Desk{
   // Use a transparent, non-activating window to exercise real monitor transitions.
   win.ShowActivated=false;win.Opacity=0;win.ShowInTaskbar=false;
   hwnd=new System.Windows.Interop.WindowInteropHelper(win).EnsureHandle();
+  win.DpiChanged+=WindowDpiChanged;
   win.Show();
   foreach(var screen in System.Windows.Forms.Screen.AllScreens.OrderBy(x=>x.Primary)){
    var area=screen.WorkingArea;
@@ -133,6 +134,13 @@ partial class Desk{
   Until(()=>running.Count==0);
   var bubbles=((Mosaic)S("Cards").Children[0]).Children.OfType<Border>().Take(2).ToArray();
   Check(bubbles[0].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[1].HorizontalAlignment==HorizontalAlignment.Left,"conversation alignment");
+  // Let the image's initial DPI notification bubble to the real window
+  // handler. A static inbox must retain its visual tree after layout.
+  var cards=S("Cards");var original=cards.Children[0];
+  win.UpdateLayout();
+  var settled=Stopwatch.StartNew();
+  Until(()=>settled.ElapsedMilliseconds>=300||cards.Children[0]!=original);
+  Check(cards.Children[0]==original,"image preview must not rebuild an idle conversation");
   Snapshot("04-attachments",(FrameworkElement)win.Content);
   Hide();
   var ai=Task.Run(()=>CallLocal(new Map{{"name","send"},{"device","p1"},{"path",dir}}));Until(()=>ai.IsCompleted);

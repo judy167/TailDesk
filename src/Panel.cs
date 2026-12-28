@@ -61,11 +61,18 @@ partial class Desk {
   int top=work.Top+(int)Math.Round(5*dpiY/96.0);
   SetWindowPos(hwnd,IntPtr.Zero,left,top,0,0,0x15);
  }
+ void WindowDpiChanged(object sender,DpiChangedEventArgs e){
+  // Image raises the same routed event on its first layout. Rebuilding
+  // the cards for that event creates a fresh Image and loops indefinitely.
+  if(e.OriginalSource!=win)return;
+  if(e.OldDpi.DpiScaleX==e.NewDpi.DpiScaleX&&e.OldDpi.DpiScaleY==e.NewDpi.DpiScaleY)return;
+  Ui(()=>{if(!exit&&win.IsVisible&&!history)DrawCards();});
+ }
  void Hook(){
   hwnd=new WindowInteropHelper(win).EnsureHandle();ToolWindow(hwnd);
   HwndSource.FromHwnd(hwnd).AddHook(Messages);
   win.IsVisibleChanged+=(s,e)=>{if(win.IsVisible)SchedulePlacement();};
-  win.DpiChanged+=(s,e)=>Ui(()=>{if(win.IsVisible&&!history)DrawCards();});
+  win.DpiChanged+=WindowDpiChanged;
   hot=RegisterHotKey(hwnd,KeyId,0x4002,0x32);
   if(!hot)throw new InvalidOperationException("无法注册全局快捷键，请释放 Ctrl + 2 后重启 TailDesk。");
  }
