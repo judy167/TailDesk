@@ -15,7 +15,6 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using System.Windows.Threading;
-using System.Runtime.InteropServices;
 using Microsoft.Win32;
 using Forms=System.Windows.Forms;
 using Path=System.IO.Path;
@@ -72,11 +71,9 @@ partial class Desk {
  Peer destination;
  DateTime begin;
  long recent;
- [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
  [STAThread] public static int Main(string[] args) {
   if(args.Contains("--mcp")||args.Contains("--api"))return ApiClient(args.Contains("--mcp"));
-  SetProcessDPIAware();
 #if TEST
   testing=args.Contains("--test")||args.Contains("--rx-test");
   if(testing)AppDomain.CurrentDomain.UnhandledException+=(sender,e)=>{
@@ -377,7 +374,9 @@ partial class Desk {
 #if TEST
  void Snapshot(string name,FrameworkElement control){
   control.UpdateLayout();int w=(int)control.ActualWidth+28,h=(int)control.ActualHeight+28;
-  var bmp=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);var bg=new DrawingVisual();using(var c=bg.RenderOpen())c.DrawRectangle(new LinearGradientBrush(Colors.WhiteSmoke,Colors.Silver,45),null,new Rect(0,0,w,h));bmp.Render(bg);
+  var dpi=VisualTreeHelper.GetDpi(control);
+  var bmp=new RenderTargetBitmap((int)Math.Ceiling(w*dpi.DpiScaleX),(int)Math.Ceiling(h*dpi.DpiScaleY),dpi.PixelsPerInchX,dpi.PixelsPerInchY,PixelFormats.Pbgra32);
+  var bg=new DrawingVisual();using(var c=bg.RenderOpen())c.DrawRectangle(new LinearGradientBrush(Colors.WhiteSmoke,Colors.Silver,45),null,new Rect(0,0,w,h));bmp.Render(bg);
   bmp.Render(control);var enc=new PngBitmapEncoder();enc.Frames.Add(BitmapFrame.Create(bmp));using(var f=File.Create(Path.Combine(root,name+".png")))enc.Save(f);
  }
  void Check(bool ok,string msg){if(!ok)throw new Exception("Test failed: "+msg);}
@@ -392,6 +391,7 @@ partial class Desk {
   var b=new Peer{HostName="iPhone",ID="p2",OS="iOS",Online=false,TaildropTarget=5,TailscaleIPs=new[]{"100.64.0.11"}};
   Load(new State{Self=new Peer{HostName="Laptop"},BackendState="Running",Peer=new Dictionary<string,Peer>{{"1",a},{"2",b}}});
   watching=true;Toggle();
+  TestDisplayScaling();
   win.WindowStartupLocation=WindowStartupLocation.Manual;win.Top=-3500;win.Left=-3500;win.ShowActivated=false;win.ShowInTaskbar=false;win.Show();
   Check(!T("TitleLabel").IsHitTestVisible&&!T("TitleLabel").Focusable&&win.FindName("Brand")==null&&win.FindName("Settings")==null&&win.FindName("Dot")==null,"static title");
   Check(S("Devices").Children.OfType<Button>().Count(btn=>((DockPanel)btn.Content).Children.OfType<System.Windows.Shapes.Ellipse>().Count()==1)==2,"device indicators");

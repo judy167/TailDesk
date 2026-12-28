@@ -23,16 +23,49 @@ partial class Desk {
  }
  IntPtr Messages(IntPtr h,int message,IntPtr w,IntPtr l,ref bool handled){
   if(message==0x312&&w.ToInt32()==KeyId){handled=true;if(!dialog&&win.IsEnabled)TogglePanel();}
-  if(message==0x7e||message==0x1a)Ui(Place);
+  // Let WPF process WM_DPICHANGED before repositioning the panel.
+  if(message==0x02E0||message==0x7e||message==0x1a)SchedulePlacement();
   return IntPtr.Zero;
  }
+ [StructLayout(LayoutKind.Sequential)]
+ struct ScreenRect {public int Left,Top,Right,Bottom;}
+ [StructLayout(LayoutKind.Sequential)]
+ struct ScreenInfo {public int Size;public ScreenRect Bounds,Work;public uint Flags;}
+ [StructLayout(LayoutKind.Sequential)]
+ struct ScreenPoint {public int X,Y;}
+ [DllImport("user32.dll")]static extern IntPtr MonitorFromPoint(ScreenPoint point,uint flags);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)]static extern bool GetMonitorInfo(IntPtr monitor,ref ScreenInfo info);
+ [DllImport("shcore.dll")]static extern int GetDpiForMonitor(IntPtr monitor,int mode,out uint x,out uint y);
+ bool placementPending;
+ void SchedulePlacement(){
+  if(placementPending||exit)return;
+  placementPending=true;
+  win.Dispatcher.BeginInvoke(DispatcherPriority.Loaded,new Action(()=>{
+   placementPending=false;
+   if(!exit&&win.IsVisible)Place();
+  }));
+ }
  void Place(){
-  var area=SystemParameters.WorkArea;
-  win.Left=area.Right-win.Width-4;win.Top=area.Top+5;win.MaxHeight=Math.Max(140,area.Height-8);
+  // Work area and HWND position use physical pixels. WPF height uses DIPs.
+  var monitor=MonitorFromPoint(new ScreenPoint(),1);
+  var screen=new ScreenInfo{Size=Marshal.SizeOf(typeof(ScreenInfo))};
+  uint dpiX,dpiY;
+  if(!GetMonitorInfo(monitor,ref screen)||GetDpiForMonitor(monitor,0,out dpiX,out dpiY)!=0||dpiX==0||dpiY==0){
+   var area=SystemParameters.WorkArea;
+   win.Left=area.Right-win.Width-4;win.Top=area.Top+5;win.MaxHeight=Math.Max(140,area.Height-8);
+   return;
+  }
+  var work=screen.Work;
+  win.MaxHeight=Math.Max(140,(work.Bottom-work.Top)*96.0/dpiY-8);
+  int left=work.Right-(int)Math.Ceiling((win.Width+4)*dpiX/96.0);
+  int top=work.Top+(int)Math.Round(5*dpiY/96.0);
+  SetWindowPos(hwnd,IntPtr.Zero,left,top,0,0,0x15);
  }
  void Hook(){
   hwnd=new WindowInteropHelper(win).EnsureHandle();ToolWindow(hwnd);
   HwndSource.FromHwnd(hwnd).AddHook(Messages);
+  win.IsVisibleChanged+=(s,e)=>{if(win.IsVisible)SchedulePlacement();};
+  win.DpiChanged+=(s,e)=>Ui(()=>{if(win.IsVisible&&!history)DrawCards();});
   hot=RegisterHotKey(hwnd,KeyId,0x4002,0x32);
   if(!hot)throw new InvalidOperationException("无法注册全局快捷键，请释放 Ctrl + 2 后重启 TailDesk。");
  }

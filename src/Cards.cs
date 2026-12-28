@@ -45,11 +45,11 @@ partial class Desk {
  readonly HashSet<Entry> running=new HashSet<Entry>(),expanded=new HashSet<Entry>();
  readonly SemaphoreSlim loading=new SemaphoreSlim(2);
  int limit=18;
- async void Fetch(Entry item){
+ async void Fetch(Entry item,int width){
   if(!running.Add(item))return;
   await loading.WaitAsync();
   Preview p;
-  try{p=await Task.Run(()=>Preview.Read(item.File));}
+  try{p=await Task.Run(()=>Preview.Read(item.File,width));}
   catch{p=new Preview();}
   finally{loading.Release();running.Remove(item);}
   if(exit||!item.Pending)return;
@@ -111,7 +111,9 @@ partial class Desk {
    if(item.Body!=null){grid.Children.Add(MessageRow(item));continue;}
    Preview p;bool got=previews.TryGetValue(item,out p);
    bool exists=CanRead(item);
-   if(!got&&exists)Fetch(item);
+   int logicalWidth=entries.Count==1||expanded.Contains(item)?324:148;
+   int width=Math.Min(972,Math.Max(440,(int)Math.Ceiling(logicalWidth*VisualTreeHelper.GetDpi(win).DpiScaleX)));
+   if(exists&&(!got||(p.Image!=null&&p.RequestedWidth<width)))Fetch(item,width);
    var card=Card(item,p,exists,got,entries.Count==1);grid.Children.Add(card);
   }
  }

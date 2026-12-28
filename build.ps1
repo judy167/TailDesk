@@ -20,6 +20,7 @@ try {
     $env:TEMP = $env:TMP = $tempDir
     $options = @(
         '/target:winexe', '/platform:anycpu', '/nowarn:0649',
+        '/win32manifest:src\app.manifest',
         '/win32icon:src\app.ico', '/resource:src\app.ico,app.ico', '/resource:src\Main.xaml,Main.xaml',
         '/r:System.Xaml.dll', '/r:System.Web.Extensions.dll', '/r:System.Windows.Forms.dll',
         '/r:System.Drawing.dll', '/r:System.IO.Compression.dll'

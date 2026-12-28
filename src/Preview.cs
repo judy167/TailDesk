@@ -14,6 +14,7 @@ class Preview {
  public string Text;
  public bool CopyText;
  public BitmapSource Image;
+ public int RequestedWidth;
  public static bool IsText(string file){
   return (".txt .md .markdown .log .csv .srt .vtt .json .xml .yaml .yml .html .htm .css .ini .js .py .cs .java .cpp .c .go .rs .tex .rtf .sql .tsv").Split(' ').Contains(Path.GetExtension(file).ToLowerInvariant());
  }
@@ -28,12 +29,12 @@ class Preview {
   if(s.IndexOf('\0')>=0)return null;
   return s.TrimStart('\uFEFF');
  }
- static BitmapSource ImageOf(Stream stream){
-  var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=stream;b.DecodePixelWidth=440;
+ static BitmapSource ImageOf(Stream stream,int width){
+  var b=new BitmapImage();b.BeginInit();b.CacheOption=BitmapCacheOption.OnLoad;b.StreamSource=stream;b.DecodePixelWidth=width;
   b.CreateOptions=BitmapCreateOptions.IgnoreColorProfile;b.EndInit();b.Freeze();return b;
  }
  static async Task Finish(Windows.Foundation.IAsyncInfo op){for(int i=0;i<180&&op.Status==Windows.Foundation.AsyncStatus.Started;i++)await Task.Delay(35);if(op.Status!=Windows.Foundation.AsyncStatus.Completed){op.Cancel();throw new IOException();}}
- static async Task<BitmapSource> FirstPage(string path){
+ static async Task<BitmapSource> FirstPage(string path,int width){
   {
    var open=Windows.Storage.StorageFile.GetFileFromPathAsync(path);await Finish(open);var file=open.GetResults();var load=PdfDocument.LoadFromFileAsync(file);await Finish(load);var document=load.GetResults();
    if(document.PageCount==0)return null;
@@ -41,8 +42,8 @@ class Preview {
    using(var target=new InMemoryRandomAccessStream()){
     var size=page.Size;
     if(size.Width<=0||size.Height<=0||size.Height/size.Width>12)return null;
-    var draw=page.RenderToStreamAsync(target,new PdfPageRenderOptions{DestinationWidth=440});await Finish(draw);draw.GetResults();
-    target.Seek(0);using(var r=new DataReader(target)){uint sz=(uint)target.Size;var read=r.LoadAsync(sz);await Finish(read);read.GetResults();var bytes=new byte[sz];r.ReadBytes(bytes);using(var result=new MemoryStream(bytes))return ImageOf(result); }
+    var draw=page.RenderToStreamAsync(target,new PdfPageRenderOptions{DestinationWidth=(uint)width});await Finish(draw);draw.GetResults();
+    target.Seek(0);using(var r=new DataReader(target)){uint sz=(uint)target.Size;var read=r.LoadAsync(sz);await Finish(read);read.GetResults();var bytes=new byte[sz];r.ReadBytes(bytes);using(var result=new MemoryStream(bytes))return ImageOf(result,width); }
    }
   }
  }
@@ -60,8 +61,8 @@ class Preview {
    return builder.ToString().Trim();
   }
  }
- public static async Task<Preview> Read(string file){
-  var result=new Preview();
+ public static async Task<Preview> Read(string file,int width=440){
+  var result=new Preview{RequestedWidth=width};
   try{
    if(string.IsNullOrEmpty(file)||!File.Exists(file)||(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)return result;
    using(var fs=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
@@ -74,9 +75,9 @@ class Preview {
       result.CopyText=fs.Length==part.Length&&result.Text!=null&&result.Text.Length>0&&new[]{".txt",".md",".markdown",".log",".srt",".vtt"}.Contains(ext);
      }
     }else if(fs.Length<=67108864){
-     if(new[]{".png",".jpg",".jpeg",".jfif",".bmp",".webp",".tiff",".gif",".heic"}.Contains(ext))result.Image=ImageOf(fs);
+     if(new[]{".png",".jpg",".jpeg",".jfif",".bmp",".webp",".tiff",".gif",".heic"}.Contains(ext))result.Image=ImageOf(fs,width);
 #if !NO_DESKTOP_PDF
-     else if(ext==".pdf")result.Image=await FirstPage(file);
+     else if(ext==".pdf")result.Image=await FirstPage(file,width);
 #endif
      else if(new[]{".docx",".pptx",".xlsx"}.Contains(ext))result.Text=Office(fs,ext);
     }

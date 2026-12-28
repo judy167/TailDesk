@@ -12,6 +12,33 @@ using System.Linq;
 using Map=System.Collections.Generic.Dictionary<string,object>;
 
 partial class Desk{
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern uint GetDpiForWindow(IntPtr window);
+ [System.Runtime.InteropServices.DllImport("user32.dll")]static extern bool GetWindowRect(IntPtr window,out ScreenRect rect);
+ void TestDisplayScaling(){
+  // Use a transparent, non-activating window to exercise real monitor transitions.
+  win.ShowActivated=false;win.Opacity=0;win.ShowInTaskbar=false;
+  hwnd=new System.Windows.Interop.WindowInteropHelper(win).EnsureHandle();
+  win.Show();
+  foreach(var screen in System.Windows.Forms.Screen.AllScreens.OrderBy(x=>x.Primary)){
+   var area=screen.WorkingArea;
+   var center=new ScreenPoint{X=area.Left+area.Width/2,Y=area.Top+area.Height/2};
+   uint dx,dy;
+   Check(GetDpiForMonitor(MonitorFromPoint(center,1),0,out dx,out dy)==0,"monitor DPI");
+   if(screen.Primary)Place();
+   else SetWindowPos(hwnd,IntPtr.Zero,center.X-(int)(win.Width*dx/192),center.Y-60,0,0,0x15);
+   var delay=Stopwatch.StartNew();Until(()=>delay.ElapsedMilliseconds>250);
+   win.UpdateLayout();
+   ScreenRect rect;Check(GetWindowRect(hwnd,out rect),"native bounds");
+   var dpi=System.Windows.Media.VisualTreeHelper.GetDpi(win);
+   string report=string.Format("Primary={0} monitor={1} window={2} WPF={3} left={4} top={5} pixels={6}x{7}",
+    screen.Primary,dx,GetDpiForWindow(hwnd),dpi.PixelsPerInchX,rect.Left,rect.Top,rect.Right-rect.Left,rect.Bottom-rect.Top);
+   File.AppendAllText(Path.Combine(root,"display.txt"),report+Environment.NewLine);
+   Check(GetDpiForWindow(hwnd)==dx&&Math.Abs(dpi.PixelsPerInchX-dx)<0.1,"native scale "+report);
+   Check(Math.Abs(rect.Right-rect.Left-win.Width*dx/96.0)<=1,"physical width "+report);
+   if(screen.Primary)Check(Math.Abs(area.Right-rect.Right-4*dx/96.0)<=1&&Math.Abs(rect.Top-area.Top-5*dy/96.0)<=1,"work area anchor "+report);
+  }
+  win.Hide();win.Left=win.Top=-3500;win.Opacity=1;
+ }
  void TestPaste(){
   items.Clear();draft.Clear();DrawQueue();
   var paths=new System.Collections.Specialized.StringCollection();
@@ -72,7 +99,8 @@ partial class Desk{
   Directory.CreateDirectory(Path.Combine(dir,"空目录"));
   Directory.CreateDirectory(Path.Combine(dir,"附件"));
   File.WriteAllText(Path.Combine(dir,"附件","中文 演示.txt"),"测试内容",new UTF8Encoding(false));
-  var p=Example("项目备忘.pdf","sample.pdf",null);
+  // Use fresh files because the PDF renderer may retain a read-only mapping.
+  var p=Example("行程备忘.pdf","sample.pdf",null);
   var t=Example("转发测试.txt",null,"这条消息可以拖回输入框。");
   Until(()=>running.Count==0);
   Insert(Payload(p,previews[p]));Insert(Payload(t,previews[t]));
@@ -80,7 +108,7 @@ partial class Desk{
   Insert(folders);
   Check(items.Count==2&&items[1].Folder&&draft.Text==previews[t].Text,"drop and paste both types");
   Check(Get<WrapPanel>("Queue").Children.Count>=2,"attachment chips");
-  Example("封面.png","sample.png",null);
+  Example("路线图.png","sample.png",null);
   Example("出行清单.pdf","sample.pdf",null);
   Record(new Entry{In=true,Ok=true,Name="文字",Device="Studio-PC",When=DateTime.Now,Body="出行清单更新了，出发前记得看一下。\r\nhttps://example.com/trip"});
   Until(()=>running.Count==0);
