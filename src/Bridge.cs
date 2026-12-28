@@ -161,7 +161,7 @@ partial class Desk {
     });
     if(exit)return;
     if(error==null)sent++;else errors.Add(item.Name+" · "+error);
-    Record(new Entry{Name=item.Name,File=item.File,Device=target.Name,Size=item.Size,Ok=error==null,When=DateTime.Now,Message=error});
+    RecordSent(item,target,error);
    }
   }catch(Exception ex){errors.Add(ex.GetBaseException().Message);}
   finally{

@@ -4,23 +4,43 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Interop;
 
 partial class Desk {
- void Pick(){
+ // Shell extensions can block on disconnected drives. Keep COM and its message
+ // loop on a separate STA and marshal only the result back to WPF.
+ static Task<T> RunPicker<T>(Func<T> open){
+  var result=new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+  var thread=new Thread(()=>{
+   try{result.SetResult(open());}catch(Exception ex){result.SetException(ex);}
+  }){IsBackground=true};
+  thread.SetApartmentState(ApartmentState.STA);thread.Start();
+  return result.Task;
+ }
+ async void Pick(){
   if(busy||dialog)return;
   if(history)Tab(false);
   var device=peers.FirstOrDefault(x=>x.ID==selected&&x.Ready);
-  dialog=true;
+  dialog=true;win.Topmost=false;
   try{
    var picker=new AttachmentDialog();
-   var paths=picker.Show(new WindowInteropHelper(win).Handle,device==null?null:"发送给 "+device.Name);
-   if(paths!=null&&paths.Length>0)AcceptPaths(paths,device,picker.AddOnly);
-  }catch(Exception){Note("无法打开系统选择窗口，请重试或拖入文件");}
-  finally{dialog=false;}
+   var owner=new WindowInteropHelper(win).Handle;
+   var label=device==null?null:"发送给 "+device.Name;
+   var original=items.ToArray();var text=draft.Text;
+   var paths=await RunPicker(()=>picker.Show(owner,label));
+   if(exit||paths==null||paths.Length==0)return;
+   var files=await FolderOperation(()=>paths.Select(TryAttachment).ToArray());
+   if(exit||busy)return;
+   // A slow drive must not cause a newly edited draft to be sent implicitly.
+   AcceptPaths(files,device,picker.AddOnly||text!=draft.Text||!original.SequenceEqual(items)||!win.IsVisible);
+  }catch(TimeoutException){Note("附件位置响应超时，请检查磁盘或网络连接");}
+  catch(Exception){Note("无法打开系统选择窗口，请重试或拖入文件");}
+  finally{dialog=false;if(!exit&&!choosingInbox&&win.IsVisible)win.Topmost=true;}
  }
- void AcceptPaths(string[] paths,Peer device,bool addOnly){
-  int before=items.Count;Add(paths);
+ void AcceptPaths(Item[] paths,Peer device,bool addOnly){
+  int before=items.Count;AddAttachments(paths);
   if(addOnly)return;
   if(device!=null&&device.ID==selected&&items.Count==before+paths.Length&&B("Send").IsEnabled)Send();
  }
@@ -45,20 +65,27 @@ sealed class AttachmentDialog:IPickerEvents {
  readonly Subclass procedure;
  readonly HashSet<IntPtr> attached=new HashSet<IntPtr>();
  public AttachmentDialog(){procedure=Intercept;}
- public string[] Show(IntPtr owner,string label,string start=null){
+ public string[] Show(IntPtr owner,string label,string start=null,bool foldersOnly=false){
   dialog=(IOpenDialog)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("DC1C5A9C-E88A-4DDE-A5A1-60F82A20AEF7")));
   uint cookie=0;
   try{
    uint flags;dialog.GetOptions(out flags);
-   dialog.SetOptions(flags|ForceFileSystem|AllowMultiSelect|PathMustExist|FileMustExist|NoChangeDir|NoRecent|NoDereference);
-   AddOnly=string.IsNullOrEmpty(label);
-   dialog.SetTitle("选择文件和文件夹");dialog.SetOkButtonLabel(AddOnly?"确认":label);
+   flags|=ForceFileSystem|PathMustExist|NoChangeDir|NoRecent|NoDereference;
+   if(foldersOnly){
+    const uint PickFolders=0x20;
+    dialog.SetOptions((flags&~(AllowMultiSelect|FileMustExist))|PickFolders);
+    dialog.SetTitle("选择收件目录");dialog.SetOkButtonLabel("设为收件目录");
+   }else{
+    dialog.SetOptions(flags|AllowMultiSelect|FileMustExist);
+    AddOnly=string.IsNullOrEmpty(label);
+    dialog.SetTitle("选择文件和文件夹");dialog.SetOkButtonLabel(AddOnly?"确认":label);
+   }
    if(start!=null){
     var iid=typeof(IPickerItem).GUID;IPickerItem folder;
     SHCreateItemFromParsingName(start,IntPtr.Zero,ref iid,out folder);
     try{dialog.SetFolder(folder);}finally{Marshal.ReleaseComObject(folder);}
    }
-   dialog.Advise(this,out cookie);
+   if(!foldersOnly)dialog.Advise(this,out cookie);
    int result=dialog.Show(owner);
    if(result==Cancelled)return accepted;
    Marshal.ThrowExceptionForHR(result);

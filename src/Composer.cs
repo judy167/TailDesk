@@ -107,13 +107,18 @@ partial class Desk {
  }
  void Add(IEnumerable<string> paths){
   if(busy)return;
+  AddAttachments(paths.Select(TryAttachment));
+ }
+ static Item TryAttachment(string path){
+  try{return Attachment(path);}catch{return null;}
+ }
+ void AddAttachments(IEnumerable<Item> attachments){
   if(history)Tab(false);
   int skipped=0;
   var known=new HashSet<string>(items.Select(i=>i.File),StringComparer.OrdinalIgnoreCase);
-  foreach(var path in paths){
+  foreach(var it in attachments){
    try{
-    var it=Attachment(path);
-    if(!known.Add(it.File)){skipped++;continue;}
+    if(it==null||!known.Add(it.File)){skipped++;continue;}
     var cached=temporary.FirstOrDefault(i=>i.File.Equals(it.File,StringComparison.OrdinalIgnoreCase));
     Enqueue(cached??it);
    }catch{skipped++;}

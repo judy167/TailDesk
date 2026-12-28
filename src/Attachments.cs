@@ -12,27 +12,49 @@ using System.Windows.Media;
 using System.Diagnostics;
 using System.Text;
 using Path=System.IO.Path;
-using Forms=System.Windows.Forms;
 
 partial class Desk {
  void UpdateFolderTip(){
   B("Folder").ToolTip=string.IsNullOrEmpty(mem.Directory)?"设置收件目录":"打开 "+inbox+"\n右键更换收件目录";
  }
- void ChooseInbox(){
-  using(var picker=new Forms.FolderBrowserDialog{ShowNewFolderButton=true,Description="设置收件目录，所有新文件直接保存到此处",SelectedPath=Directory.Exists(inbox)?inbox:folder}){
-   dialog=true;
-   try{
-    if(picker.ShowDialog(new Owner(hwnd))!=Forms.DialogResult.OK)return;
-    string dir=Path.GetFullPath(picker.SelectedPath);
-    if((File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)throw new IOException();
-    var old=mem.Directory;mem.Directory=dir;
-    if(!Save()){mem.Directory=old;return;}
-    inbox=dir;UpdateFolderTip();Note("已设置收件目录 · "+dir);
-   }catch{Note("无法使用此目录，请选择普通文件夹");}
-   finally{dialog=false;}
+ bool choosingInbox;
+ static async Task<T> FolderOperation<T>(Func<T> operation,int timeout=3500){
+  // Windows I/O may finish after timeout. Discard its result on the UI thread.
+  var work=Task.Run(operation);
+  if(await Task.WhenAny(work,Task.Delay(timeout))!=work){
+   ObserveFailure(work);
+   throw new TimeoutException();
   }
+  return await work;
  }
- class Owner:Forms.IWin32Window {public IntPtr Handle{get;private set;}public Owner(IntPtr handle){Handle=handle;}}
+ static void ObserveFailure(Task work){
+  work.ContinueWith(t=>t.Exception.Handle(e=>true),TaskContinuationOptions.OnlyOnFaulted);
+ }
+ static string CheckInbox(string path){
+  var dir=Path.GetFullPath(path);
+  if((File.GetAttributes(dir)&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=FileAttributes.Directory)throw new IOException();
+  return dir;
+ }
+ async void ChooseInbox(){
+  if(dialog)return;
+  if(choosingInbox){Note("收件目录选择窗口已打开，可按 Alt + Tab 切换");return;}
+  choosingInbox=true;win.Topmost=false;
+  try{
+   // Start at the profile, never at the possibly unavailable old inbox.
+   // An independent window leaves the panel usable even if Explorer stalls.
+   var paths=await RunPicker(()=>new AttachmentDialog().Show(IntPtr.Zero,null,
+    Environment.GetFolderPath(Environment.SpecialFolder.UserProfile,Environment.SpecialFolderOption.DoNotVerify),true));
+   if(exit||paths==null||paths.Length!=1)return;
+   string dir=await FolderOperation(()=>CheckInbox(paths[0]));
+   if(exit)return;
+   var old=mem.Directory;mem.Directory=dir;
+   if(!Save()){mem.Directory=old;return;}
+   inbox=dir;UpdateFolderTip();Note("已设置收件目录 · "+dir);
+   if(win.IsVisible&&!history)DrawCards();
+  }catch(TimeoutException){Note("目录响应超时，请重新选择收件目录");}
+  catch{Note("无法使用此目录，请选择普通文件夹");}
+  finally{choosingInbox=false;if(!exit&&!dialog&&win.IsVisible)win.Topmost=true;}
+ }
  static Item Attachment(string path){
   if(string.IsNullOrWhiteSpace(path)||!Path.IsPathRooted(path))throw new IOException("需要绝对路径");
   path=Path.GetFullPath(path);
@@ -124,8 +146,11 @@ partial class Desk {
   const string allowed=".txt .md .log .json .xml .csv .yaml .yml .html .htm .pdf .doc .docx .ppt .pptx .xls .xlsx .ods .odt .odp .wps .et .dps .rtf .epub .png .jpg .jpeg .avif .heic .bmp .tif .tiff .gif .webp .svg .mov .mp4 .avi .mkv .mpg .mp3 .m4a .wav .flac .ogg .zip .7z .gz .rar .tar .bz2 .xz .psd .ai .srt .webm .tsv .dat .dwg .dxf .stl .obj .step .stp .blend .m4v .mkv .wmv .webp .heif .dng .raw .epub .mobi .azw3 .xps .ofd .pages .numbers .key .wps .avif .ps .eps .wpd .fig .mdx .rtf .pptm .pptx .ppsx .xltx .xlsb .docm .xlsx .xlsm .xps .ts .avi .m4b .mpeg .3gp .opus .amr .aiff .midi .mid .wma .aac .cab .zst .bz2 .tgz .ini .yml .toml .tex .vtt .markdown .lrc .ass";
   return allowed.Split(' ').Contains(Path.GetExtension(path).ToLowerInvariant());
  }
- void OpenEntry(Entry e){
-  if(!CanRead(e)){Note("找不到这份收件");return;}
+ async void OpenEntry(Entry e){
+  try{
+   if(!await FolderOperation(()=>CanRead(e))||!InInbox(e)){Note("找不到这份收件");return;}
+  }catch{Note("文件暂时无法访问，请检查收件目录");return;}
+  if(exit)return;
   if(!IsDocument(e.File)){Explore(e.File);Note("此类型仅定位文件，避免直接运行程序或脚本");return;}
   try{Process.Start(new ProcessStartInfo(e.File){Verb="open",UseShellExecute=true,ErrorDialog=false});}
   catch{Note("没有可用的默认应用，已定位文件");Explore(e.File);}

@@ -88,7 +88,25 @@ partial class Desk{
   Check(items.Count==0&&!File.Exists(sent)&&lastNote.StartsWith("已成功发送 4 项"),"all attachments sent despite partial selection "+lastNote);
   RemoveItems(items.ToArray());draft.Clear();Check(temporary.Count==0,"temporary cleanup");
  }
+ void TestFolderAccess(){
+  var ui=Thread.CurrentThread.ManagedThreadId;
+  var picker=RunPicker(()=>Thread.CurrentThread.ManagedThreadId!=ui&&Thread.CurrentThread.GetApartmentState()==ApartmentState.STA);
+  Until(()=>picker.IsCompleted);Check(picker.Result,"native picker on a dedicated STA");
+  var blocked=new ManualResetEventSlim();
+  bool tick=false;
+  var slow=FolderOperation(()=>{blocked.Wait(2500);return "late";},150);
+  Ui(()=>tick=true);
+  try{
+   Until(()=>slow.IsCompleted);
+   Check(tick&&slow.IsFaulted&&slow.Exception.InnerException is TimeoutException,"stalled directory does not block dispatcher");
+  }finally{blocked.Set();}
+  var missing=FolderOperation(()=>CheckInbox(Path.Combine(root,"missing-inbox")));
+  Until(()=>missing.IsCompleted);Check(missing.IsFaulted&&missing.Exception.InnerException is IOException,"unavailable folder");
+  var retry=FolderOperation(()=>ExplorerArgument(null,inbox));
+  Until(()=>retry.IsCompleted);Check(retry.Result==Quote(inbox),"directory retry after timeout");
+ }
  void TestRelease(){
+  TestFolderAccess();
   TestPaste();
   items.Clear();draft.Clear();DrawQueue();lastNote="";
   Check(PeerUpdate("{\"PeerChangedPatch\":[{\"Online\":true}]}")&&!PeerUpdate("{\"PeerChangedPatch\":[{\"Endpoints\":[]}]}"),"event filter");
@@ -111,7 +129,10 @@ partial class Desk{
   Example("路线图.png","sample.png",null);
   Example("出行清单.pdf","sample.pdf",null);
   Record(new Entry{In=true,Ok=true,Name="文字",Device="Studio-PC",When=DateTime.Now,Body="出行清单更新了，出发前记得看一下。\r\nhttps://example.com/trip"});
+  RecordSent(TextItem("好，我把车票也发给你。"),new Peer{HostName="Studio-PC",OS="windows"},null);
   Until(()=>running.Count==0);
+  var bubbles=((Mosaic)S("Cards").Children[0]).Children.OfType<Border>().Take(2).ToArray();
+  Check(bubbles[0].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[1].HorizontalAlignment==HorizontalAlignment.Left,"conversation alignment");
   Snapshot("04-attachments",(FrameworkElement)win.Content);
   Hide();
   var ai=Task.Run(()=>CallLocal(new Map{{"name","send"},{"device","p1"},{"path",dir}}));Until(()=>ai.IsCompleted);
@@ -135,10 +156,10 @@ partial class Desk{
   draft.Text="保留原来的草稿";
   Add(new[]{Path.Combine(root,"mixed","数据.bin")});
   int records=mem.Items.Count;
-  AcceptPaths(paths,pickerDevice,true);
+  AcceptPaths(paths.Select(TryAttachment).ToArray(),pickerDevice,true);
   Check(!busy&&items.Count==3&&items[1].Folder&&draft.Text=="保留原来的草稿"&&mem.Items.Count==records,"confirm adds to existing draft without sending");
   RemoveItems(items.ToArray());draft.Clear();
-  AcceptPaths(paths,pickerDevice,false);
+  AcceptPaths(paths.Select(TryAttachment).ToArray(),pickerDevice,false);
   Check(busy,"mixed native selection sends immediately");
   Until(()=>!busy&&!checking);
   Check(items.Count==0&&lastNote.StartsWith("已成功发送"),"picker mixed folder + file");
@@ -160,6 +181,10 @@ partial class Desk{
    var mixed=Task.Run(()=>CallLocal(new Map{{"name","send"},{"device","p2"},{"text","  \n  你好 🌲\r\n  第二行 "},{"path",dir}}));
    Until(()=>mixed.IsCompleted&&apiWorker==null);
    Check(mixed.Result.ContainsKey("job")&&tickets.First().State=="sent"&&!win.IsVisible,"silent mixed send "+tickets.First().Detail);
+   var sent=mem.Items.First(x=>!x.In&&x.Body!=null);
+   Check(!sent.Pending&&sent.Body=="你好 🌲\r\n  第二行 ","silent delivered text in conversation");
+   var privateRead=Task.Run(()=>CallLocal(new Map{{"name","read_received"},{"id",sent.EntryId}}));Until(()=>privateRead.IsCompleted);
+   Check(privateRead.Result.ContainsKey("error"),"outgoing messages excluded from received API");
    Show();draft.Text=" \r\n  正文与文件一起发送";
    Add(new[]{Path.Combine(dir,"附件","中文 演示.txt"),Path.Combine(root,"mixed","数据.bin")});
    SelectItem(items[1],System.Windows.Input.ModifierKeys.Control);
@@ -169,10 +194,14 @@ partial class Desk{
    Check(lastNote.StartsWith("已成功发送 3 项")&&items.Count==0&&draft.Text=="","mixed UI batch "+lastNote);
    Until(()=>test.HasExited);
    Check(test.ExitCode==0,"Windows receive process");
+   Check(mem.Items.Count(x=>!x.In&&x.Body=="正文与文件一起发送")==1&&mem.Items.Count(x=>x.In&&x.Body=="已收到，回程见！")==1,"Windows two-way delivery");
+   var rows=((Mosaic)S("Cards").Children[0]).Children.OfType<Border>().Where(b=>(bool)b.Tag).ToArray();
+   Check(rows.Any(b=>b.HorizontalAlignment==HorizontalAlignment.Right)&&rows.Any(b=>b.HorizontalAlignment==HorizontalAlignment.Left),"visible two-way conversation");
    Until(()=>lastNote=="");
   }
   draft.Text="  offline";Send();Until(()=>!busy&&!checking);
   Check(draft.Text=="offline"&&items.Count==0&&lastNote.Contains("文字未送达"),"unavailable peer retains draft without TXT");
+  Check(!mem.Items.Any(x=>x.Body=="offline"),"failed text excluded from conversation");
  }
  void ReceiveTest(){
   folder=Path.Combine(root,"rx-inbox");inbox=Path.Combine(root,"rx-files");
@@ -199,6 +228,9 @@ partial class Desk{
   }
   Insert(Payload(e,previews[e]));Check(items.Count==1&&items[0].File==e.File,"Windows forward");
   Snapshot("06-receiver",(FrameworkElement)win.Content);
+  RemoveItems(items.ToArray());selected="p1";draft.Text="已收到，回程见！";
+  Send();Until(()=>!busy&&!checking);
+  Check(mem.Items.Any(x=>!x.In&&x.Body=="已收到，回程见！"),"reply visible on receiver");
   Shutdown();session.Join(600);win.Close();
  }
 }

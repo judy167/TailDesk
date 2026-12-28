@@ -16,7 +16,6 @@ using System.Windows.Media.Imaging;
 using System.Windows.Markup;
 using System.Windows.Threading;
 using Microsoft.Win32;
-using Forms=System.Windows.Forms;
 using Path=System.IO.Path;
 using P=System.Diagnostics.Process;
 
@@ -232,12 +231,35 @@ partial class Desk {
   return new Border{BorderThickness=Gap(0,0,0,1),BorderBrush=Color("#160F0910"),Padding=Gap(1,8,2,8),Child=panel};
  }
  static string Quote(string s){if(s.Contains("\""))throw new ArgumentException();return "\""+s+"\"";}
- void Explore(string file){
+ bool openingFolder;
+ static string ExplorerArgument(string file,string destination){
+  if(file==null){
+   Directory.CreateDirectory(destination);
+   return Quote(CheckInbox(destination));
+  }
+  if(File.Exists(file))return "/select,"+Quote(file);
+  if(Directory.Exists(file))return Quote(file);
+  throw new FileNotFoundException();
+ }
+ async void Explore(string file){
+  if(choosingInbox){Note("收件目录选择窗口已打开，可按 Alt + Tab 切换");return;}
+  if(openingFolder)return;
+  openingFolder=true;
+  string destination=inbox;
   try{
-   if(file==null)Directory.CreateDirectory(inbox);
-   string arg=File.Exists(file)?"/select,"+Quote(file):Quote(Directory.Exists(file)?file:inbox);
-   P.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),arg){UseShellExecute=false});
-  }catch{Note("收件目录无法打开");}
+   var check=FolderOperation(()=>ExplorerArgument(file,destination));
+   const string waiting="正在访问目录…";
+   if(await Task.WhenAny(check,Task.Delay(450))!=check&&!exit&&!busy&&destination==inbox)Note(waiting);
+   var arg=await check;
+   if(!exit&&lastNote==waiting){lastNote="";Footer();}
+   if(exit||choosingInbox||destination!=inbox)return;
+   await FolderOperation(()=>{
+    using(P.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe"),arg){UseShellExecute=false})){}
+    return true;
+   });
+  }catch(TimeoutException){if(destination==inbox)Note("目录响应超时，右键文件夹图标可更换收件目录");}
+  catch{if(destination==inbox)Note(file==null?"目录无法打开，右键文件夹图标可更换收件目录":"找不到文件或目录");}
+  finally{openingFolder=false;}
  }
  static string Arguments(Item it,Peer peer){
   System.Net.IPAddress addr;
@@ -290,7 +312,7 @@ partial class Desk {
     string result=await Task.Run(()=>Transfer(it,destination));
     if(exit)return;
     if(result==null){items.Remove(it);marked.Remove(it);ReleaseTemp(it,false);ok++;}else if(!cancel){bad++;error=result;}
-    Record(new Entry{Name=it.Name,File=it.TempDir==null?it.File:null,Device=destination.Name,Size=it.Size,In=false,Ok=result==null,When=DateTime.Now,Message=result});
+    RecordSent(it,destination,result);
     current=null;
    }
    lastNote=cancel?"已停止，已发送 "+ok+" 项":(bad>0?"失败 "+bad+" 项 · "+error:"已成功发送 "+ok+" 项到 "+destination.Name);
@@ -428,6 +450,7 @@ partial class Desk {
   Add(new[]{Path.Combine(root,"Mock.cs")});
   Send();Until(()=>!busy&&!checking);
   Check(items.Count==1&&items[0].Name=="Mock.cs"&&mem.Items[0].Message=="simulated error"&&mem.Items[1].Ok&&mem.Items[2].Ok,"real process file and text args, error and retained queue");
+  Check(!mem.Items.Any(x=>x.Body!=null),"mobile TXT excluded from conversation");
   items.Clear();Add(new[]{Path.Combine(root,"Main.xaml")});Send();Until(()=>transfer!=null);
   Stop();Until(()=>!busy&&!checking);
   Check(items.Count==1&&mem.Items[0].Message=="已取消","cancel");

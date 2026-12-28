@@ -60,11 +60,12 @@ partial class Desk {
  void Ack(Entry item){
   item.Pending=false;previews.Remove(item);expanded.Remove(item);Save();DrawCards();
  }
- static bool CanRead(Entry item){
+ static bool CanRead(Entry item){return InInbox(item)&&File.Exists(item.File);}
+ static bool InInbox(Entry item){
   if(!item.Ok||string.IsNullOrEmpty(item.File))return false;
   try{
    var path=Path.GetFullPath(item.File);
-   return path.StartsWith(Path.GetFullPath(inbox).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase)&&File.Exists(path);
+   return path.StartsWith(Path.GetFullPath(inbox).TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase);
   }catch{return false;}
  }
  static DataObject Payload(Entry item,Preview p){
@@ -85,7 +86,9 @@ partial class Desk {
  }
  static Border MessageRow(Entry item){
   var panel=new StackPanel();
-  var head=Label(item.Device+"  ·  "+item.When.ToLocalTime().ToString("HH:mm"),11,"#706C72");
+  var head=Label((item.In?"":"我 → ")+item.Device+"  ·  "+item.When.ToLocalTime().ToString("HH:mm"),11,item.In?"#706C72":"#4E6463");
+  head.TextAlignment=item.In?TextAlignment.Left:TextAlignment.Right;
+  head.ToolTip=item.Device;
   head.Margin=Gap(2,0,0,3);panel.Children.Add(head);
   var text=new TextBox{Text=item.Body,IsReadOnly=true,IsUndoEnabled=false,AcceptsReturn=true,
    BorderThickness=new Thickness(0),Background=Brushes.Transparent,Padding=new Thickness(0),
@@ -97,20 +100,23 @@ partial class Desk {
    }
   };
   panel.Children.Add(text);
-  return new Border{Tag=true,Child=panel,Background=Color("#EFFFFFFF"),Padding=Gap(10,8,10,9),CornerRadius=new CornerRadius(14)};
+  return new Border{Tag=true,Child=panel,Background=Color(item.In?"#F5FFFFFF":"#FFE1EFEB"),
+   HorizontalAlignment=item.In?HorizontalAlignment.Left:HorizontalAlignment.Right,MaxWidth=284,
+   Padding=Gap(11,8,11,9),CornerRadius=item.In?new CornerRadius(15,15,15,4):new CornerRadius(15,15,4,15)};
  }
  void DrawCards(){
   if(history)return;
   var list=S("Cards");list.Children.Clear();
-  var entries=mem.Items.Where(x=>x.In&&(x.Pending||x.Body!=null)).ToList();
+  var entries=mem.Items.Where(x=>(x.In&&x.Pending)||(x.Ok&&x.Body!=null)).ToList();
   Get<Border>("Reader").Visibility=Vis(entries.Count>0);
-  T("LogName").Text="收件  "+entries.Count;
+  T("LogName").Text=(entries.Any(e=>e.Body!=null)?"消息与收件  ":"收件  ")+entries.Count;
   B("Earlier").Visibility=Vis(entries.Count>limit);
   var grid=new Mosaic();list.Children.Add(grid);
   foreach(var item in entries.Take(limit)){
    if(item.Body!=null){grid.Children.Add(MessageRow(item));continue;}
    Preview p;bool got=previews.TryGetValue(item,out p);
-   bool exists=CanRead(item);
+   bool exists=InInbox(item)&&(!got||!p.Missing);
+   if(!exists)p=null;
    int logicalWidth=entries.Count==1||expanded.Contains(item)?324:148;
    int width=Math.Min(972,Math.Max(440,(int)Math.Ceiling(logicalWidth*VisualTreeHelper.GetDpi(win).DpiScaleX)));
    if(exists&&(!got||(p.Image!=null&&p.RequestedWidth<width)))Fetch(item,width);
@@ -164,7 +170,7 @@ partial class Desk {
   copy.IsEnabled=exists&&got;
   copy.Background=Color("#ECE8EA");copy.Foreground=Color("#272325");
   ack.Background=Color("#2F2A2E");ack.Foreground=Brushes.White;
-  var launch=Small("打开",()=>OpenEntry(item));launch.IsEnabled=exists;launch.ToolTip="使用系统默认应用打开";
+  var launch=Small("打开",()=>OpenEntry(item));launch.IsEnabled=exists&&got;launch.ToolTip="使用系统默认应用打开";
   foreach(var b in new[]{ack,launch,copy}){b.Padding=Gap(1,6,1,6);b.FontSize=12;b.MinHeight=31;actions.Children.Add(b);}
   content.Children.Add(actions);
   if(exists&&got)AttachDrag(outer,item,p);

@@ -86,6 +86,12 @@ partial class Desk {
   var bytes=strictUtf8.GetBytes(text.TrimStart());
   return new Item{Name="文字",Bytes=bytes,Size=bytes.Length,Token=Guid.NewGuid()};
  }
+ void RecordSent(Item item,Peer peer,string error){
+  // Only a Windows direct-message acknowledgement confirms a chat delivery.
+  string body=error==null&&WindowsPeer(peer)&&item.Bytes!=null?strictUtf8.GetString(item.Bytes):null;
+  Record(new Entry{Name=item.Name,File=item.TempDir==null?item.File:null,Device=peer.Name,Size=item.Size,
+   In=false,Ok=error==null,When=DateTime.Now,Message=error,Body=body});
+ }
  string SendText(Item it,Peer peer){
   if(!WindowsPeer(peer)){
    return Copy(new Item{Name="消息-"+it.Token.ToString("N")+".txt",Bytes=it.Bytes,Size=it.Size},peer);

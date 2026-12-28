@@ -12,7 +12,7 @@ using Windows.Storage.Streams;
 
 class Preview {
  public string Text;
- public bool CopyText;
+ public bool CopyText,Missing;
  public BitmapSource Image;
  public int RequestedWidth;
  public static bool IsText(string file){
@@ -64,7 +64,8 @@ class Preview {
  public static async Task<Preview> Read(string file,int width=440){
   var result=new Preview{RequestedWidth=width};
   try{
-   if(string.IsNullOrEmpty(file)||!File.Exists(file)||(File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)return result;
+   if(string.IsNullOrEmpty(file)||!File.Exists(file)){result.Missing=true;return result;}
+   if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0)return result;
    using(var fs=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
     var ext=Path.GetExtension(file).ToLowerInvariant();
     if(IsText(file)){

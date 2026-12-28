@@ -73,6 +73,7 @@ partial class Desk {
  void Hide(){win.Hide();win.Topmost=false;}
  void Show(){
   if(!testing)Place();
+  foreach(var entry in previews.Where(p=>p.Value.Missing).Select(p=>p.Key).ToArray())previews.Remove(entry);
   win.Topmost=true;Tab(false);win.Show();
   if(!testing){
    SetWindowPos(hwnd,new IntPtr(-1),0,0,0,0,0x0013);win.Activate();
@@ -169,7 +170,7 @@ partial class Desk {
   if(!saved&&entry.Body!=null){mem.Items.Remove(entry);return false;}
   if(win.IsVisible){
    if(history)DrawLog();
-   else if(entry.In){limit=18;DrawCards();Get<ScrollViewer>("Flow").ScrollToTop();}
+   else if(entry.In||entry.Body!=null){limit=18;DrawCards();Get<ScrollViewer>("Flow").ScrollToTop();}
   }
   return saved;
  }
