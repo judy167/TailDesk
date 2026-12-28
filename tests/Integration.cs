@@ -120,6 +120,13 @@ partial class Desk{
   Check(mem.Items.Any(x=>x.Folder&&x.Ok&&!x.In&&x.Name=="mixed.zip")&&mem.Items.Any(x=>!x.In&&x.Ok&&x.File==null&&x.Name.EndsWith(".png")),"sent ZIP and screenshot retained as messages");
   RemoveItems(items.ToArray());draft.Clear();Check(temporary.Count==0,"temporary cleanup");
  }
+ void CheckEditorBottom(){
+  win.UpdateLayout();
+  var editor=Get<Border>("EditorRim");
+  var pane=S("SendPane");
+  double bottom=editor.TranslatePoint(new Point(0,editor.ActualHeight),pane).Y;
+  Check(win.FindName("Info")==null&&Math.Abs(pane.ActualHeight-bottom)<1,"no status row or reserved space below editor");
+ }
  void TestProgress(Peer peer,Item file){
   var bar=Get<ProgressBar>("Progress");
   sendLabel="1/1  ·  "+peer.Name;
@@ -127,7 +134,7 @@ partial class Desk{
   Check(!bar.IsIndeterminate&&bar.Value==0&&T("Percent").Text=="0%","stationary until bytes are reported");
   var update=new Part{ID="active",PeerID=peer.ID,Name=Uri.EscapeDataString(file.Name),Sent=6,Started=DateTime.UtcNow.ToString("o")};
   Handle(new Notice{OutgoingFiles=new[]{update}});
-  Check(Math.Abs(bar.Value-50)<.01&&T("Percent").Text=="50%"&&T("Info").Text.EndsWith(peer.Name),"escaped file name and independent labels");
+  Check(Math.Abs(bar.Value-50)<.01&&T("Percent").Text=="50%"&&bar.ToolTip.ToString().Contains(peer.Name),"escaped file name and independent labels");
   update.ID="another";update.Sent=11;Handle(new Notice{OutgoingFiles=new[]{update}});
   update.ID="active";update.Sent=2;Handle(new Notice{OutgoingFiles=new[]{update}});
   Check(bar.Value==50,"concurrent or older samples cannot advance or rewind the bar");
@@ -147,9 +154,11 @@ partial class Desk{
   Check(Math.Abs(indicator.ActualWidth/bar.ActualWidth-.64)<.01&&!bar.IsIndeterminate,"physical fill matches bytes");
   Check(T("Speed").TranslatePoint(new Point(T("Speed").ActualWidth,0),win).X>win.ActualWidth-40,"speed at right edge");
   Snapshot("09-progress",(FrameworkElement)win.Content);
-  Note("正在发送 12/12  ·  A-very-long-destination-device-name");
+  sendLabel="12/12  ·  A-very-long-destination-device-name";PaintProgress();
   win.UpdateLayout();
-  Check(T("Info").ActualWidth>80&&T("Speed").ActualWidth>=72&&T("Percent").ActualWidth>20,"long peer names leave space for stats");
+  CheckEditorBottom();
+  Check(bar.TranslatePoint(new Point(0,bar.ActualHeight),Get<Border>("EditorRim")).Y<=0,"progress above editor");
+  Check(bar.ActualWidth>80&&T("Speed").ActualWidth>=72&&T("Percent").ActualWidth>20,"long peer names leave space for stats");
   update.Sent=100*mb;meter.Update(new[]{update},5);PaintProgress();
   Check(bar.Value<100,"wait for CLI success");
   CompleteProgress();Check(bar.Value==100&&T("Percent").Text=="100%","confirmed completion");
@@ -162,10 +171,11 @@ partial class Desk{
   using(var file=File.Create(path))file.SetLength(1048576);
   Add(new[]{path});Send();
   Until(()=>!busy||T("Percent").Text=="75%");
-  Check(busy&&T("Speed").Text.EndsWith("/s")&&T("Info").Text.Contains("1/1"),"CLI progress via watch-ipn");
+  Check(busy&&T("Speed").Text.EndsWith("/s")&&Get<ProgressBar>("Progress").ToolTip.ToString().Contains("1/1"),"CLI progress via watch-ipn");
   File.WriteAllText(Path.Combine(root,"finish-progress"),"ok");
   Until(()=>!busy&&!checking);
   Check(items.Count==0&&lastNote.StartsWith("已成功发送"),"short file completion");
+  CheckEditorBottom();
  }
  void TestFolderAccess(){
   var ui=Thread.CurrentThread.ManagedThreadId;

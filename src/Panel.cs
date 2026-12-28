@@ -109,10 +109,9 @@ partial class Desk {
  }
  void Tab(bool log){
   history=log;B("Clean").Content="清空记录";
-  Get<Grid>("SendPane").Visibility=Vis(!log);Get<Border>("Zone").Visibility=Vis(!log);
-  if(log)T("Info").Visibility=Visibility.Collapsed;
-  else if(!busy)Footer();
-  else{T("Info").Visibility=Vis(lastNote!="");if(meter!=null)PaintProgress();}
+  Get<Border>("Zone").Visibility=Vis(!log);
+  if(!log&&!busy)Footer();
+  else if(!log&&meter!=null)PaintProgress();
   B("Compose").Visibility=B("Clean").Visibility=Vis(log);
   S("History").Visibility=Vis(log);S("Cards").Visibility=Vis(!log);
   if(log){B("Latest").Visibility=Visibility.Collapsed;DrawLog();Get<ScrollViewer>("Flow").ScrollToTop();}
@@ -154,13 +153,14 @@ partial class Desk {
     Data=Geometry.Parse("M3,1 H15 Q17,1 17,3 V10 Q17,12 15,12 H3 Q1,12 1,10 V3 Q1,1 3,1 Z M9,12 V15 M5,15 H13")});
    b.Content=pan;
    System.Windows.Automation.AutomationProperties.SetName(b,p.Name+" "+state+(chosen?" 已选择":""));
-   b.Click+=(s,e)=>{if(busy)return;if(!p.Ready){Note(p.Online?"这台设备不支持 Taildrop":"接收设备离线");return;}selected=p.ID;lastNote="";DrawPeers();Footer();};
+   b.Click+=(s,e)=>{if(busy||!p.Ready)return;selected=p.ID;lastNote="";DrawPeers();Footer();};
    list.Children.Add(b);
   }
  }
  void Note(string text){
   if(meter!=null&&meter.Complete)ResetProgress();
-  lastNote=text??"";T("Info").Text=lastNote;T("Info").ToolTip=lastNote;T("Info").Visibility=Vis(lastNote!="");
+  lastNote=text??"";
+  if(!busy&&draft!=null)Footer();
  }
  bool HasDraft(){return !string.IsNullOrWhiteSpace(draft.Text);}
  void Footer(){
@@ -168,10 +168,8 @@ partial class Desk {
   var p=peers.FirstOrDefault(x=>x.Ready&&x.ID==selected);
   bool exists=HasDraft()||items.Count>0;
   B("Send").IsEnabled=exists&&p!=null&&ready;
-  B("Send").ToolTip=p==null?"先选择一台在线设备":"发送全部内容给 "+p.Name+"  ·  Enter 发送，Shift + Enter 换行";
-  if(history){T("Info").Visibility=Visibility.Collapsed;return;}
-  var hint=exists&&p==null?"请先选择接收设备":HasDraft()&&p!=null&&PhoneLabel(p)!=null?"发送到手机时自动转为 TXT":"";
-  string t=lastNote!=""?lastNote:hint;T("Info").Visibility=Vis(t!="");T("Info").Text=t;T("Info").ToolTip=t;
+  var action=p==null?"先选择一台在线设备":"发送全部内容给 "+p.Name+"  ·  Enter 发送，Shift + Enter 换行";
+  B("Send").ToolTip=lastNote==""?action:action+"\n"+lastNote;
  }
  int noteVersion;
  async void ClearSuccess(string note){

@@ -84,7 +84,7 @@ partial class Desk {
   }
   if(T("Percent").Text!=percent)T("Percent").Text=percent;
   if(T("Speed").Text!=speed)T("Speed").Text=speed;
-  string tip=Size(meter.Sent)+" / "+Size(meter.Total)+(meter.Complete?"  ·  平均速度":"  ·  当前速度");
+  string tip=sendLabel+"\n"+Size(meter.Sent)+" / "+Size(meter.Total)+(meter.Complete?"  ·  平均速度":"  ·  当前速度");
   if(!Equals(bar.ToolTip,tip))S("TransferStats").ToolTip=bar.ToolTip=tip;
  }
  async void CompleteProgress(){

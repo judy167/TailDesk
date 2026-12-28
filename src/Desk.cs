@@ -425,6 +425,12 @@ partial class Desk {
   win.WindowStartupLocation=WindowStartupLocation.Manual;win.Top=-3500;win.Left=-3500;win.ShowActivated=false;win.ShowInTaskbar=false;win.Show();
   Check(!T("TitleLabel").IsHitTestVisible&&!T("TitleLabel").Focusable&&win.FindName("Brand")==null&&win.FindName("Settings")==null&&win.FindName("Dot")==null,"static title");
   CheckDeviceStrip();
+  win.UpdateLayout();
+  double composerHeight=Get<Border>("Zone").ActualHeight;
+  ((Button)S("Devices").Children[peers.IndexOf(b)]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  win.UpdateLayout();
+  Check(selected==a.ID&&lastNote==""&&Get<Border>("Zone").ActualHeight==composerHeight,"offline click is silent and leaves the destination unchanged");
+  CheckEditorBottom();
   win.MaxHeight=830;Snapshot("01-compose",(FrameworkElement)win.Content);
   b.Online=true;b.TaildropTarget=1;DrawPeers();CheckDeviceStrip();
   foreach(var device in new[]{b,c,a}){
