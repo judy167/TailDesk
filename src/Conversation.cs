@@ -12,10 +12,6 @@ partial class Desk {
   if(e.In)return e.Ok||e.Pending;
   return e.Ok&&(e.Body!=null||e.File!=null||e.Name!="文字");
  }
- static string Route(Entry e){
-  string peer=string.IsNullOrWhiteSpace(e.Device)?"未知设备":e.Device;
-  return e.In?peer+" → 我":"我 → "+peer;
- }
  void ReplyTo(Entry e){
   if(busy||string.IsNullOrEmpty(e.DeviceId))return;
   var peer=peers.FirstOrDefault(p=>p.ID==e.DeviceId&&p.Ready);
@@ -25,20 +21,21 @@ partial class Desk {
   if(b!=null)b.BringIntoView();
   draft.Focus();draft.CaretIndex=draft.Text.Length;
  }
- Border Bubble(Entry item,StackPanel panel,Button copy=null){
-  var header=new DockPanel{Margin=Gap(1,0,1,4)};
-  if(copy!=null){DockPanel.SetDock(copy,Dock.Right);header.Children.Add(copy);}
-  var clock=Label(item.When.ToLocalTime().ToString("HH:mm"),11,item.In?"#837E82":"#607972");
-  DockPanel.SetDock(clock,Dock.Right);clock.Margin=Gap(item.Body==null?5:12,0,0,0);header.Children.Add(clock);
-  var route=Label(Route(item),11,item.In?"#676268":"#42635B",true);
-  if(item.Body==null){route.TextWrapping=TextWrapping.Wrap;route.MaxHeight=34;}
-  route.ToolTip=Route(item);
+ TextBlock CardTime(Entry item,string ink){
+  var clock=Label(item.When.ToLocalTime().ToString("HH:mm"),11,ink);
   if(!history&&!string.IsNullOrEmpty(item.DeviceId)){
-   route.ToolTip=Route(item)+" · 点击切换回复设备";
-   route.Background=Brushes.Transparent;route.Cursor=Cursors.Hand;
-   route.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;ReplyTo(item);};
+   clock.ToolTip="点击切换回复设备";
+   clock.Background=Brushes.Transparent;clock.Cursor=Cursors.Hand;
+   clock.MouseLeftButtonUp+=(s,e)=>{e.Handled=true;ReplyTo(item);};
   }
-  header.Children.Add(route);panel.Children.Insert(0,header);
+  return clock;
+ }
+ Border Bubble(Entry item,StackPanel panel,Button copy){
+  var header=new DockPanel{Margin=Gap(1,0,1,4)};
+  DockPanel.SetDock(copy,Dock.Right);header.Children.Add(copy);
+  var clock=CardTime(item,item.In?"#837E82":"#607972");
+  clock.HorizontalAlignment=HorizontalAlignment.Left;
+  header.Children.Add(clock);panel.Children.Insert(0,header);
   return new Border{Tag=item,Child=panel,Background=Color(item.In?"#F5FFFFFF":"#FFE1EFEB"),
    HorizontalAlignment=item.In?HorizontalAlignment.Left:HorizontalAlignment.Right,MaxWidth=284,
    Margin=Gap(0,0,0,8),Padding=Gap(11,8,11,9),

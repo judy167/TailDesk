@@ -181,7 +181,7 @@ partial class Desk {
   if(mem.Items.Count==0)list.Children.Add(Label("还没有传输记录",12,"#625B60"));
   foreach(var ent in mem.Items){
    if(ent.Body!=null){var message=MessageRow(ent);message.Margin=Gap(0,0,0,6);list.Children.Add(message);continue;}
-   string detail=ent.When.ToLocalTime().ToString("MM-dd HH:mm")+" · "+Route(ent)+" · "+(ent.Ok?Size(ent.Size):ent.Message);
+   string detail=ent.When.ToLocalTime().ToString("MM-dd HH:mm")+" · "+(ent.Ok?Size(ent.Size):ent.Message);
    bool preview=ent.In&&ent.File!=null&&ent.Ok;
    Action click=()=>{if(preview){Tab(false);ShowEntry(ent);}else Explore(ent.File??folder);};
    list.Children.Add(Row(ent.Name,detail,ent.Ok?(ent.In?"\uE896":"\uE898"):"\uE7BA","#50464B","#14A59A9F",preview?"预览":"定位",ent.File??folder,ent.In||ent.File!=null?click:null,true));

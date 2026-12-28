@@ -186,6 +186,7 @@ partial class Desk{
   var rows=conversation.Children.OfType<Border>().ToArray();
   var panel=(StackPanel)rows[0].Child;
   var copy=((DockPanel)panel.Children[0]).Children.OfType<Button>().Single();
+  Check(((DockPanel)panel.Children[0]).Children.OfType<TextBlock>().Single().Text==((Entry)rows[0].Tag).When.ToLocalTime().ToString("HH:mm"),"message header shows only time and copy");
   var box=panel.Children.OfType<RichTextBox>().Single();
   var paragraph=(Paragraph)box.Document.Blocks.FirstBlock;
   var urls=paragraph.Inlines.OfType<Hyperlink>().ToArray();
@@ -219,7 +220,7 @@ partial class Desk{
   TestFolderAccess();
   Check(SenderId(new Part{Name="test.a.png",PartialPath=@"C:\temp\test.a.png.n12345CNTRL.partial"})=="n12345CNTRL","Taildrop stable sender id");
   Check(SenderId(new Part{Name="test.a.png",PartialPath="test.a.png.partial"})==null&&SenderId(new Part{Name="test.a.png",PartialPath="test.png.p1.partial"})==null,"unattributed transfers never guessed");
-  Check(Route(new Entry{In=true})=="未知设备 → 我","legacy incoming file");
+  Check(CardTime(new Entry{In=true},"#70696D").ToolTip==null,"no reply action on unidentified sender");
   TestPaste();
   items.Clear();draft.Clear();DrawQueue();lastNote="";
   Check(PeerUpdate("{\"PeerChangedPatch\":[{\"Online\":true}]}")&&!PeerUpdate("{\"PeerChangedPatch\":[{\"Endpoints\":[]}]}"),"event filter");
@@ -252,8 +253,13 @@ partial class Desk{
   Until(()=>running.Count==0);
   var bubbles=conversation.Children.OfType<Border>().Reverse().ToArray();
   Check(bubbles[0].HorizontalAlignment==HorizontalAlignment.Right&&bubbles[1].HorizontalAlignment==HorizontalAlignment.Left,"conversation alignment");
-  Check(((Entry)bubbles[2].Tag).In&&bubbles[3].Tag==outgoingFile&&bubbles[3].Background.ToString()!=bubbles[2].Background.ToString(),"file direction, color and order");
-  Check(Route(outgoingFile)=="我 → Studio-PC"&&!CanRead(outgoingFile)&&SameSource(outgoingFile),"outgoing file separated from inbox");
+  Check(((Entry)bubbles[2].Tag).In&&bubbles[3].Tag==outgoingFile&&bubbles[3].Background.ToString()=="#F6FFFFFF"&&bubbles[2].Background.ToString()=="#F6FFFFFF","uniform white file cards in order");
+  foreach(var tile in bubbles.Skip(2)){
+   var item=(Entry)tile.Tag;
+   var head=(DockPanel)((StackPanel)tile.Child).Children[0];
+   Check(head.Children.OfType<TextBlock>().Select(x=>x.Text).SequenceEqual(new[]{item.When.ToLocalTime().ToString("HH:mm"),Kind(item.Name)}),"only type and time on file cards");
+  }
+  Check(outgoingFile.Device=="Studio-PC"&&!CanRead(outgoingFile)&&SameSource(outgoingFile),"outgoing file separated from inbox");
   selected="";ReplyTo(outgoingFile);Check(selected=="p1"&&draft.Text==previews[t].Text&&items.Count==2,"reply selects destination, preserves draft");
   // Let the image's initial DPI notification bubble to the real window
   // handler. A static inbox must retain its visual tree after layout.
@@ -360,7 +366,7 @@ partial class Desk{
   Check(conversation.Children.OfType<Border>().Count(b=>((Entry)b.Tag).Body!=null&&((StackPanel)b.Child).Children.OfType<TextBoxBase>().Any()&&((StackPanel)b.Child).Children.Count==2)==3,"selectable text rows with header copy");
   Check(conversation.Children.OfType<Border>().Any(b=>((StackPanel)b.Child).Children.OfType<RichTextBox>().Any()),"received URL is clickable");
   var e=mem.Items.First(x=>x.File!=null);Check(Kind(e.Name)=="压缩包"&&File.Exists(e.File)&&win.Topmost,"receive zip");
-  Check(e.DeviceId=="p1"&&Route(e)=="Studio-PC → 我","sender resolved from partial path");
+  Check(e.DeviceId=="p1"&&e.Device=="Studio-PC","sender resolved from partial path");
   Check(Json().Serialize(HandleRequest(new Request{name="inbox"})).Contains("Studio-PC"),"inbox device metadata");
   using(var f=File.OpenRead(e.File))using(var zip=new ZipArchive(f,ZipArchiveMode.Read)){
    Check(zip.GetEntry("示例资料/空目录/")!=null,"empty folder");

@@ -95,38 +95,23 @@ partial class Desk {
    if(!got||p!=null&&p.Image!=null&&p.RequestedWidth<width)Fetch(item,width);
   }
   var body=new StackPanel();
-  var bubble=Bubble(item,body);
-  bubble.HorizontalAlignment=HorizontalAlignment.Stretch;
-  bubble.MaxWidth=double.PositiveInfinity;
-  bubble.Padding=Gap(9,8,9,9);
-  bool plain=p!=null&&p.CopyText;
-  var file=new DockPanel{Margin=Gap(0,3,0,1)};
-  bool miniPage=kind=="PDF"&&!folded&&!open&&p!=null&&p.Image!=null;
-  if(miniPage){
-   var page=new Image{Source=p.Image,Stretch=Stretch.Uniform,Width=40,Height=52,Cursor=Cursors.Hand,ToolTip="放大首页"};
-   page.MouseLeftButtonUp+=(s,e)=>Expand(item);
-   file.Children.Add(new Border{Child=page,Padding=new Thickness(1),Background=Brushes.White,Margin=Gap(0,0,9,0),
-    BorderBrush=Color("#182B2730"),BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(4)});
-  }else{
-   var icon=Badge(new Item{Name=item.Name});icon.Margin=Gap(0,0,9,0);icon.VerticalAlignment=VerticalAlignment.Center;
-   file.Children.Add(icon);
+  var bubble=new Border{Tag=item,Child=body,CornerRadius=new CornerRadius(16),
+   BorderBrush=Color("#140F0810"),BorderThickness=new Thickness(1),
+   Padding=Gap(10,9,10,9),Margin=Gap(0,0,0,8),Background=Color("#F6FFFFFF")};
+  var head=new DockPanel{Margin=Gap(0,0,0,6)};
+  var clock=CardTime(item,"#70696D");DockPanel.SetDock(clock,Dock.Right);head.Children.Add(clock);
+  head.Children.Add(Label(item.Folder?"文件夹 · ZIP":kind,11,"#913D51",true));body.Children.Add(head);
+  if(!folded&&p!=null&&p.Image!=null){
+   var image=new Image{Source=p.Image,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,
+    MaxHeight=open?405:kind=="PDF"?73.5:147,Margin=Gap(0,1,0,6),Cursor=Cursors.Hand,ToolTip=open?"收起预览":"放大预览"};
+   image.MouseLeftButtonUp+=(s,e)=>Expand(item);body.Children.Add(image);
   }
-  var details=new StackPanel{VerticalAlignment=VerticalAlignment.Center};
-  var name=Label(item.Name,13,"#29272B",true);name.ToolTip=item.Name;
-  name.TextWrapping=TextWrapping.Wrap;name.MaxHeight=40;
-  details.Children.Add(name);
-  string detail=(item.Folder?"文件夹 · ZIP":kind)+"  ·  "+Size(item.Size);
-  var metadata=new WrapPanel{Margin=Gap(0,2,0,0)};
-  var info=Label(detail,11,"#6B696D");info.TextWrapping=TextWrapping.Wrap;metadata.Children.Add(info);
-  if(!item.In||!item.Pending){
-   info.Margin=Gap(0,0,6,0);
-   metadata.Children.Add(Label(item.In?"已收到":"已发送",11,"#6B696D"));
-  }
-  details.Children.Add(metadata);
-  file.Children.Add(details);body.Children.Add(file);
+  var name=Label(item.Name,13,"#282528",true);name.ToolTip=item.Name;
+  name.TextWrapping=TextWrapping.Wrap;name.MaxHeight=40;body.Children.Add(name);
+  var size=Label(Size(item.Size),11,"#686166");size.Margin=Gap(0,3,0,3);body.Children.Add(size);
   if(folded){
-   file.ToolTip="点击展开文件";file.Background=Brushes.Transparent;file.Cursor=Cursors.Hand;
-   file.MouseLeftButtonUp+=(s,e)=>Expand(item);return bubble;
+   name.ToolTip=item.Name+" · 点击展开文件";name.Background=Brushes.Transparent;name.Cursor=Cursors.Hand;
+   name.MouseLeftButtonUp+=(s,e)=>Expand(item);return bubble;
   }
   if(exists){
    name.Cursor=Cursors.Hand;name.ToolTip=item.Name+"\n在资源管理器中定位";
@@ -135,39 +120,38 @@ partial class Desk {
    var msg=Label(!item.Ok?item.Message??"未能定位文件":item.In?"文件已移动或不在当前目录":"原文件已移动或更改",12,"#975339");
    msg.TextWrapping=TextWrapping.Wrap;msg.Margin=Gap(0,5,0,1);body.Children.Add(msg);
   }
-  if(!miniPage&&p!=null&&p.Image!=null){
-   var image=new Image{Source=p.Image,Stretch=Stretch.Uniform,StretchDirection=StretchDirection.DownOnly,
-    MaxHeight=open?375:146,Margin=Gap(0,7,0,2),Cursor=Cursors.Hand,ToolTip=open?"收起预览":"放大预览"};
-   image.MouseLeftButtonUp+=(s,e)=>Expand(item);body.Children.Add(image);
-  }
+  bool plain=p!=null&&p.CopyText;
   var copy=Small("复制",null);
   if(p!=null&&!string.IsNullOrWhiteSpace(p.Text)){
    string snippet=p.Text.Length>16000?p.Text.Substring(0,16000)+"…":p.Text;
    var links=plain?FindLinks(snippet):null;
    // A truncated URL at the preview boundary must not become a different target.
    if(links!=null&&p.Text.Length>16000)links.RemoveAll(l=>l.Start+l.Text.Length>=16000);
+   var text=Label(snippet,plain?14:12,plain?"#282428":"#534B50");
+   text.TextWrapping=TextWrapping.Wrap;text.LineHeight=plain?21:18;text.Margin=Gap(0,1,0,4);
+   text.Measure(new Size(open?274:124,double.PositiveInfinity));
+   bool longText=text.DesiredSize.Height>103;
    if(links!=null&&links.Count!=0){
     var linked=MessageText(snippet,copy,links);
-    linked.FontSize=13;linked.Margin=Gap(0,6,0,2);linked.MaxHeight=160;
+    linked.Margin=text.Margin;linked.MaxHeight=open?260:103;
     body.Children.Add(linked);
-   }else{
-    var text=Label(snippet,13,"#474449");text.TextWrapping=TextWrapping.Wrap;text.LineHeight=19;text.Margin=Gap(0,6,0,2);
-    text.Measure(new Size(open?274:124,double.PositiveInfinity));
-    bool longText=text.DesiredSize.Height>84;
-    if(longText&&open)body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=240});
-    else{text.MaxHeight=84;body.Children.Add(text);}
-    if(longText||open){
-     var more=Small(open?"收起":"展开",()=>Expand(item));more.Padding=Gap(1,1,1,1);
-     more.Background=Brushes.Transparent;more.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(more);
-    }
+   }else if(longText&&open){
+    body.Children.Add(new ScrollViewer{Content=text,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=260});
+   }else{text.MaxHeight=103;body.Children.Add(text);}
+   if(longText||open){
+    var more=Small(open?"收起":"展开",()=>Expand(item));more.Padding=Gap(2,1,2,1);
+    more.Background=Brushes.Transparent;more.Foreground=Color("#8C394D");
+    more.HorizontalAlignment=HorizontalAlignment.Left;body.Children.Add(more);
    }
   }
-  var actions=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=Gap(-2,5,-2,-2)};
+  var actions=new System.Windows.Controls.Primitives.UniformGrid{Rows=1,Margin=Gap(-2,4,-2,-2)};
   if(item.In){
    var ack=Small(item.Pending?"收到":"收起",()=>Ack(item));
+   ack.Background=Color("#2F2A2E");ack.Foreground=Brushes.White;
    ack.ToolTip="收起预览，保留文件和这条消息";actions.Children.Add(ack);
    if(exists){
     var launch=Small("打开",()=>OpenEntry(item));launch.IsEnabled=got;launch.ToolTip="用默认应用打开";actions.Children.Add(launch);
+    copy.Background=Color("#ECE8EA");copy.Foreground=Color("#272325");
     copy.Click+=(s,e)=>{if(plain)CopyMessage(p.Text,copy);else CopyCard(item,p,copy);};
     copy.ToolTip=plain?"复制完整正文":"复制文件";copy.IsEnabled=got;actions.Children.Add(copy);
     if(got)AttachDrag(bubble,item,p);
@@ -181,7 +165,7 @@ partial class Desk {
   }
   if(actions.Children.Count>0){
    foreach(Button b in actions.Children){
-    b.Padding=Gap(1,4,1,4);b.FontSize=12;b.MinHeight=27;b.Background=Color(item.In?"#F1F0F2":"#CCD0E3DD");
+    b.Padding=Gap(1,6,1,6);b.FontSize=12;b.MinHeight=31;
    }
    body.Children.Add(actions);
   }

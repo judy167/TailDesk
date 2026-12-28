@@ -16,6 +16,14 @@ partial class Desk {
  void TestCards(){
   Show();win.MaxHeight=826;
   mem.Items.Clear();items.Clear();lastNote="";DrawQueue();DrawCards();
+  Example("使用说明.txt",null,"TailDesk 3.3.5 · Windows\r\n\r\n粘贴和多选\r\n选择文件后，点击确认加入输入框。继续输入消息后按回车发送。");
+  Example("面板使用与实测.html",null,"<!doctype html><html lang=\"zh-CN\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>TailDesk</title></html>");
+  Example("示例配置.json",null,"{\"Directory\":\"Downloads\",\"Items\":[{\"Name\":\"出行清单.pdf\",\"Size\":20338,\"Preview\":true,\"Time\":\"22:11\"}]}");
+  Example("示例工具.exe",null,"demo");
+  Example("示例清单.md",null,"# 文件清单\r\n\r\n- 旅行计划\r\n- 车站地图");
+  Until(()=>running.Count==0);
+  win.UpdateLayout();Snapshot("11-mosaic",(FrameworkElement)win.Content);
+  mem.Items.Clear();TrimPreviews();DrawCards();
   var paper=Example("项目备忘.pdf","sample.pdf",null);
   var note=Example("会议.txt",null,"周四下午 3 点，在二楼会议室见。");
   string message="修改后的数据已经放进表格，麻烦帮我核对一下最后两列。";
