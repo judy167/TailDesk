@@ -429,14 +429,15 @@ partial class Desk {
   CheckDeviceStrip();
   win.UpdateLayout();
   double composerHeight=Get<Border>("Zone").ActualHeight;
-  ((Button)S("Devices").Children[peers.IndexOf(b)]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-  win.UpdateLayout();
-  Check(selected==a.ID&&lastNote==""&&Get<Border>("Zone").ActualHeight==composerHeight,"offline click is silent and leaves the destination unchanged");
+  Check(!S("Devices").Children.OfType<Button>().Any(x=>x.Tag as Peer==b)&&selected==a.ID&&Get<Border>("Zone").ActualHeight==composerHeight,"offline device hidden without changing target");
+  Check(!ShowInStrip(new Peer{OS="iOS",Online=true,TaildropTarget=8}),"non-Taildrop iOS peer is hidden");
+  Check(StripIcon(new Peer{OS="android",HostName="Xiaomi Pad 6"},System.Windows.Media.Brushes.Black).Tag as string=="mi","Xiaomi tablet mark");
+  Check(StripIcon(new Peer{OS="windows",HostName="work-notebook"},System.Windows.Media.Brushes.Black).Tag as string=="notebook","notebook outline");
   CheckEditorBottom();
   win.MaxHeight=830;Snapshot("01-compose",(FrameworkElement)win.Content);
   b.Online=true;b.TaildropTarget=1;DrawPeers();CheckDeviceStrip();
   foreach(var device in new[]{b,c,a}){
-   ((Button)S("Devices").Children[peers.IndexOf(device)]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+   S("Devices").Children.OfType<Button>().Single(x=>x.Tag as Peer==device).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
    Check(selected==device.ID,"compact control selects the correct device");
   }
   b.Online=false;b.TaildropTarget=5;peers.Remove(c);DrawPeers();

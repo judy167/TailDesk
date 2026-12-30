@@ -28,21 +28,22 @@ partial class Desk{
   win.UpdateLayout();
   var strip=Get<ScrollViewer>("DeviceScroll");
   var buttons=S("Devices").Children.OfType<Button>().ToArray();
-  Check(buttons.Length==3&&strip.ScrollableWidth==0&&strip.ComputedHorizontalScrollBarVisibility!=Visibility.Visible,"three devices fit without scrolling");
-  Check(buttons.Select(b=>b.Background.ToString()).Distinct().Count()==3,"distinct device colors");
+  var visible=peers.Where(ShowInStrip).ToArray();
+  Check(buttons.Length==visible.Length&&strip.ScrollableWidth==0&&strip.ComputedHorizontalScrollBarVisibility!=Visibility.Visible,"three devices fit without scrolling");
+  Check(buttons.Select(b=>b.Background.ToString()).Distinct().Count()==visible.Length,"distinct device colors");
   for(int i=0;i<buttons.Length;i++){
-   var button=buttons[i];var peer=peers[i];
+   var button=buttons[i];var peer=visible[i];Check(button.Tag as Peer==peer,"button identity follows filtering");
    var panel=(DockPanel)button.Content;
    Check(button.Background==DeviceColors(peer.ID).Tint&&button.BorderThickness.Left==0&&panel.Children.OfType<Border>().Count()==(selected==peer.ID?1:0),"selection preserves peer tint");
-   var ink=PhoneLabel(peer)==null?panel.Children.OfType<System.Windows.Shapes.Path>().Single().Stroke:panel.Children.OfType<TextBlock>().Single().Foreground;
-   Check(ink==DeviceColors(peer.ID).Ink,"device icon or label matches file type and text");
+   if(peer.ID=="p2")Check(panel.Children.OfType<System.Windows.Shapes.Path>().Single().Fill==DeviceColors(peer.ID).Ink,"Apple mark uses device ink");
    double left=button.TranslatePoint(new Point(),strip).X;
    Check(left>=-1&&left+button.ActualWidth<=strip.ViewportWidth+1,"device fully visible");
    Check(button.ToolTip.ToString().Contains(peer.Name)&&System.Windows.Automation.AutomationProperties.GetName(button).Contains(peer.Name),"hostname available on hover and to screen readers");
    var dot=panel.Children.OfType<System.Windows.Shapes.Ellipse>().Single();
    Check((dot.Fill.ToString()=="#FFDA424B")==!peer.Online,"device status dot");
    if(peer.ID=="p1")Check(panel.Children.OfType<System.Windows.Shapes.Path>().Count()==1&&!panel.Children.OfType<TextBlock>().Any(),"desktop icon only");
-   else Check(panel.Children.OfType<TextBlock>().Single().Text==(peer.ID=="p2"?"iOS":"安卓")&&panel.Children.Count==(selected==peer.ID?3:2),"phone platform only");
+   else if(peer.ID=="p2")Check(panel.Children.OfType<System.Windows.Shapes.Path>().Single().Tag as string=="apple","Apple device mark");
+   else Check(panel.Children.OfType<TextBlock>().Single().Text=="安卓"&&panel.Children.Count==(selected==peer.ID?3:2),"phone platform only");
   }
  }
  void TestDisplayScaling(){

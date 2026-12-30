@@ -16,7 +16,7 @@ partial class Desk {
   var peer=peers.FirstOrDefault(p=>p.ID==e.DeviceId&&p.Ready);
   if(peer==null){Note("这台设备暂时无法接收");return;}
   selected=peer.ID;lastNote="";DrawPeers();Footer();
-  var b=S("Devices").Children.OfType<Button>().ElementAtOrDefault(peers.IndexOf(peer));
+  var b=S("Devices").Children.OfType<Button>().FirstOrDefault(button=>button.Tag as Peer==peer);
   if(b!=null)b.BringIntoView();
   draft.Focus();draft.CaretIndex=draft.Text.Length;
  }

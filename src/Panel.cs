@@ -131,16 +131,41 @@ partial class Desk {
   if(string.Equals(os,"ios",StringComparison.OrdinalIgnoreCase))return "iOS";
   return null;
  }
+ // Limit filtering to the strip; keep offline identities for receipts and the API.
+ static bool ShowInStrip(Peer p){
+  return p.Online && (PhoneLabel(p)!="iOS" || p.Ready);
+ }
+ static FrameworkElement StripIcon(Peer p,Brush ink){
+  var phone=PhoneLabel(p);
+  var name=(p.Name??"").ToLowerInvariant().Replace('-', ' ').Replace('_',' ');
+  // Apple global navigation glyph (apple.com), drawn locally without a web request.
+  if(phone=="iOS")return new System.Windows.Shapes.Path{Tag="apple",Width=15,Height=18,Fill=ink,Stretch=Stretch.Uniform,
+   Data=Geometry.Parse("m13.0729 17.6825a3.61 3.61 0 0 0 -1.7248 3.0365 3.5132 3.5132 0 0 0 2.1379 3.2223 8.394 8.394 0 0 1 -1.0948 2.2618c-.6816.9812-1.3943 1.9623-2.4787 1.9623s-1.3633-.63-2.613-.63c-1.2187 0-1.6525.6507-2.644.6507s-1.6834-.9089-2.4787-2.0243a9.7842 9.7842 0 0 1 -1.6628-5.2776c0-3.0984 2.014-4.7405 3.9969-4.7405 1.0535 0 1.9314.6919 2.5924.6919.63 0 1.6112-.7333 2.8092-.7333a3.7579 3.7579 0 0 1 3.1604 1.5802zm-3.7284-2.8918a3.5615 3.5615 0 0 0 .8469-2.22 1.5353 1.5353 0 0 0 -.031-.32 3.5686 3.5686 0 0 0 -2.3445 1.2084 3.4629 3.4629 0 0 0 -.8779 2.1585 1.419 1.419 0 0 0 .031.2892 1.19 1.19 0 0 0 .2169.0207 3.0935 3.0935 0 0 0 2.1586-1.1368z")};
+  if(phone=="安卓"&&(name.Contains("xiaomi pad")||name.Contains("mi pad")||name.Contains("小米平板"))){
+   var mark=new Grid{Tag="mi",Width=20,Height=20};
+   mark.Children.Add(new Border{CornerRadius=new CornerRadius(6),Margin=new Thickness(1),Background=Color("#FF6900")});
+   mark.Children.Add(new System.Windows.Shapes.Path{Stroke=Brushes.White,StrokeThickness=1.45,Data=Geometry.Parse("M4.8 13.6V6.8h4.4q2.6 0 2.6 2.6v4.2 M8.3 9.4v4.2 M15 6.1v7.5")});
+   return mark;
+  }
+  if(phone!=null){var label=Label(phone,12,"#59565E");label.Foreground=ink;return label;}
+  if(name.Contains("notebook")||name.Contains("laptop")||name.Contains("macbook")||name.Contains("笔记本")){
+   var laptop=new Grid{Tag="notebook",Width=24,Height=20};
+   laptop.Children.Add(new System.Windows.Shapes.Path{Stroke=ink,StrokeThickness=1.35,Data=Geometry.Parse("M3.4 14.4V4.3Q3.4 3 4.7 3h14.6q1.3 0 1.3 1.3v10.1Z")});
+   laptop.Children.Add(new System.Windows.Shapes.Path{Fill=ink,Data=Geometry.Parse("M.5 15.5h9l0.7 0.7h3.6l.7-.7h9Q23 17.6 20 17.6H4Q1 17.6.5 15.5Z")});
+   return laptop;
+  }
+  return MonitorIcon(ink,18);
+ }
  void DrawPeers(){
   var list=S("Devices");list.Children.Clear();
-  if(peers.Count==0){
+  if(!peers.Any(ShowInStrip)){
    var t=Label(!File.Exists(cli)?"请安装 Tailscale 并登录":ready?"暂时没有接收设备":"请连接 Tailscale",12,"#625A5F");t.Margin=Gap(5,6,0,0);list.Children.Add(t);
   }
-  foreach(var p in peers){
+  foreach(var p in peers.Where(ShowInStrip)){
    bool chosen=p.ID==selected;
    var phone=PhoneLabel(p);var palette=DeviceColors(p.ID);
    string state=p.Ready?"在线":p.Online?"不可用":"离线";
-   var b=new Button{Height=32,Width=(phone==null?54:62)+(chosen?17:0),Padding=Gap(0,0,0,0),Margin=Gap(0,0,5,0),
+   var b=new Button{Tag=p,Height=32,Width=(phone==null?54:62)+(chosen?17:0),Padding=Gap(0,0,0,0),Margin=Gap(0,0,5,0),
     HorizontalContentAlignment=HorizontalAlignment.Center,Background=palette.Tint,
     BorderThickness=new Thickness(0),
     ToolTip=p.Name+" · "+p.OS+" · "+state+(p.Ready?" · "+p.IP:"")};
@@ -148,8 +173,7 @@ partial class Desk {
    var ink=palette.Ink;
    var pan=new DockPanel{LastChildFill=false};
    pan.Children.Add(new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=Gap(0,0,6,0),Fill=Color(p.Online?"#178550":"#DA424B")});
-   if(phone!=null){var label=Label(phone,12,"#59565E",chosen);label.Foreground=ink;pan.Children.Add(label);}
-   else pan.Children.Add(MonitorIcon(ink,18));
+   pan.Children.Add(StripIcon(p,ink));
    if(chosen)pan.Children.Add(new Border{Margin=Gap(5,0,0,0),VerticalAlignment=VerticalAlignment.Center,
     Child=new System.Windows.Shapes.Path{Width=12,Height=12,Stroke=ink,StrokeThickness=1.8,
      StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round,StrokeLineJoin=PenLineJoin.Round,
